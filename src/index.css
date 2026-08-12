@@ -1,0 +1,494 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================
+   AETHER · Design System
+   未来科技感 · 高级极简 · 强交互体验
+   ============================================================ */
+
+:root {
+  /* 基底色：近黑深空底 */
+  --ink-950: #050609;
+  --ink-900: #080a0f;
+  --ink-800: #0e1118;
+  --ink-700: #161a24;
+  --ink-600: #1f2430;
+
+  /* 文字 */
+  --text-primary: #ececea;
+  --text-secondary: #a8aca6;
+  --text-muted: #6b6f74;
+
+  /* 描边 / 分隔 */
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.14);
+
+  /* 主题强调色（可在运行时被 Ambient 模块切换） */
+  --accent: #c6ff3d;
+  --accent-soft: rgba(198, 255, 61, 0.16);
+  --accent-line: rgba(198, 255, 61, 0.4);
+  --accent-glow: rgba(198, 255, 61, 0.35);
+  --accent-dim: rgba(198, 255, 61, 0.22);
+
+  /* 次要信号色 */
+  --signal-red: #ff5c38;
+  --signal-amber: #fbbf77;
+
+  /* 玻璃面板 */
+  --glass-bg: rgba(18, 21, 28, 0.55);
+  --glass-bg-strong: rgba(14, 17, 24, 0.78);
+  --glass-border: rgba(255, 255, 255, 0.08);
+
+  /* 节奏 */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 0.18s;
+  --dur: 0.4s;
+  --dur-slow: 0.8s;
+
+  --radius: 16px;
+}
+
+/* 主题切换：通过给 <html> 加 data-accent 切换强调色 */
+html[data-accent='lime'] {
+  --accent: #c6ff3d;
+  --accent-soft: rgba(198, 255, 61, 0.16);
+  --accent-line: rgba(198, 255, 61, 0.4);
+  --accent-glow: rgba(198, 255, 61, 0.35);
+  --accent-dim: rgba(198, 255, 61, 0.22);
+}
+html[data-accent='cyan'] {
+  --accent: #5eead4;
+  --accent-soft: rgba(94, 234, 212, 0.15);
+  --accent-line: rgba(94, 234, 212, 0.4);
+  --accent-glow: rgba(94, 234, 212, 0.32);
+  --accent-dim: rgba(94, 234, 212, 0.22);
+}
+html[data-accent='magenta'] {
+  --accent: #ff5c8a;
+  --accent-soft: rgba(255, 92, 138, 0.15);
+  --accent-line: rgba(255, 92, 138, 0.42);
+  --accent-glow: rgba(255, 92, 138, 0.35);
+  --accent-dim: rgba(255, 92, 138, 0.22);
+}
+html[data-accent='amber'] {
+  --accent: #fbbf77;
+  --accent-soft: rgba(251, 191, 119, 0.15);
+  --accent-line: rgba(251, 191, 119, 0.42);
+  --accent-glow: rgba(251, 191, 119, 0.32);
+  --accent-dim: rgba(251, 191, 119, 0.22);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--ink-950);
+  color: var(--text-primary);
+  font-family: 'Manrope', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  /* 默认禁用文字选择，避免误选；速记区域与表单控件单独放行 */
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 表单控件始终可选可输入 */
+input,
+textarea,
+select {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* 速记区域允许选择（用户可能想复制自己的笔记） */
+#notes,
+#notes * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+body {
+  min-height: 100vh;
+  overflow-x: hidden;
+  background:
+    radial-gradient(1200px 700px at 75% -10%, rgba(94, 234, 212, 0.05), transparent 60%),
+    radial-gradient(900px 600px at 10% 110%, rgba(198, 255, 61, 0.04), transparent 60%),
+    var(--ink-950);
+}
+
+/* 自定义滚动条 */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: var(--ink-950);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  border: 2px solid var(--ink-950);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-line);
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--ink-950);
+}
+
+/* 焦点态：键盘可达性 */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+button {
+  font-family: inherit;
+}
+
+/* 隐藏默认光标（启用自定义光晕时由 JS 控制） */
+html.has-custom-cursor,
+html.has-custom-cursor *:not(input):not(textarea) {
+  cursor: none !important;
+}
+/* 输入框保留文本插入符，避免无光标的困惑 */
+html.has-custom-cursor input,
+html.has-custom-cursor textarea {
+  cursor: text !important;
+}
+@media (hover: none), (max-width: 768px) {
+  html.has-custom-cursor,
+  html.has-custom-cursor * {
+    cursor: auto !important;
+  }
+}
+
+@layer components {
+  /* 玻璃面板 */
+  .glass {
+    background: var(--glass-bg);
+    backdrop-filter: blur(18px) saturate(120%);
+    -webkit-backdrop-filter: blur(18px) saturate(120%);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    box-shadow:
+      0 1px 0 0 rgba(255, 255, 255, 0.04) inset,
+      0 24px 60px -28px rgba(0, 0, 0, 0.8);
+  }
+  .glass-strong {
+    background: var(--glass-bg-strong);
+    backdrop-filter: blur(24px) saturate(130%);
+    -webkit-backdrop-filter: blur(24px) saturate(130%);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+  }
+
+  /* 描边标签 */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 11px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    background: rgba(255, 255, 255, 0.02);
+  }
+  .chip-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent-glow);
+  }
+
+  /* 主按钮 */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 13px 22px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    border: 1px solid var(--line-strong);
+    color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.03);
+    transition: all var(--dur-fast) var(--ease-out);
+    position: relative;
+    overflow: hidden;
+  }
+  .btn:hover {
+    border-color: var(--accent-line);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: var(--ink-950);
+    border-color: var(--accent);
+    box-shadow: 0 0 40px -10px var(--accent-glow);
+  }
+  .btn-primary:hover {
+    background: var(--accent);
+    color: var(--ink-950);
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+  }
+
+  /* 单声道标签文字 */
+  .mono-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  /* 大标题 */
+  .display {
+    font-family: 'Unbounded', sans-serif;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 0.98;
+  }
+
+  /* 强调光描边 */
+  .accent-text {
+    color: var(--accent);
+  }
+
+  /* 渐变文字 */
+  .text-grad {
+    background: linear-gradient(180deg, #ffffff 0%, #b9bdb6 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  /* 网格底纹 */
+  .grid-bg {
+    background-image: linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+    background-size: 56px 56px;
+  }
+
+  /* 信号扫描线动画层 */
+  .scanline::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      to bottom,
+      transparent 0%,
+      var(--accent-dim) 50%,
+      transparent 100%
+    );
+    opacity: 0.18;
+    mix-blend-mode: screen;
+    pointer-events: none;
+    animation: scanline 8s linear infinite;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .mask-fade-b {
+    -webkit-mask-image: linear-gradient(to bottom, black 70%, transparent 100%);
+    mask-image: linear-gradient(to bottom, black 70%, transparent 100%);
+  }
+  .mask-fade-y {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 20%, black 80%, transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0%, black 20%, black 80%, transparent 100%);
+  }
+}
+
+/* 自定义 range 滑块 */
+.aether-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--val, 50%),
+    rgba(255, 255, 255, 0.1) var(--val, 50%),
+    rgba(255, 255, 255, 0.1) 100%
+  );
+  outline: none;
+}
+.aether-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--accent);
+  border: 3px solid var(--ink-950);
+  box-shadow: 0 0 14px var(--accent-glow);
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+.aether-range::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+.aether-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--accent);
+  border: 3px solid var(--ink-950);
+  box-shadow: 0 0 14px var(--accent-glow);
+  cursor: pointer;
+}
+
+/* 音乐播放器：均衡器条 */
+.eq-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+.eq-bars span {
+  width: 2px;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 1px;
+  transform-origin: bottom;
+  animation: eq-bounce 0.9s ease-in-out infinite;
+}
+.eq-bars span:nth-child(1) { animation-delay: 0s; }
+.eq-bars span:nth-child(2) { animation-delay: 0.18s; }
+.eq-bars span:nth-child(3) { animation-delay: 0.36s; }
+.eq-bars span:nth-child(4) { animation-delay: 0.12s; }
+.eq-bars.paused span { animation-play-state: paused; opacity: 0.3; }
+@keyframes eq-bounce {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+}
+
+/* 尊重「减少动态」偏好 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ============================================================
+   View Transitions · 段落转场
+   ============================================================ */
+
+/* 默认 root 级转场：整页柔和淡入淡出 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.5s;
+  animation-timing-function: var(--ease-out);
+}
+
+::view-transition-old(root) {
+  animation-name: aether-vt-out;
+}
+::view-transition-new(root) {
+  animation-name: aether-vt-in;
+}
+
+@keyframes aether-vt-out {
+  to {
+    opacity: 0;
+    transform: translateY(-12px);
+    filter: blur(4px);
+  }
+}
+@keyframes aether-vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+    filter: blur(4px);
+  }
+}
+
+/* 命名段落转场：目标段落做更明显的位移+光感淡入 */
+::view-transition-group(aether-target) {
+  animation-duration: 0.55s;
+  animation-timing-function: var(--ease-out);
+}
+::view-transition-old(aether-target) {
+  animation-name: aether-vt-section-out;
+}
+::view-transition-new(aether-target) {
+  animation-name: aether-vt-section-in;
+}
+@keyframes aether-vt-section-out {
+  to {
+    opacity: 0;
+    transform: translateY(-24px) scale(0.985);
+    filter: blur(6px);
+  }
+}
+@keyframes aether-vt-section-in {
+  from {
+    opacity: 0;
+    transform: translateY(32px) scale(0.985);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+/* 命令面板触发：更克制的纯淡入 */
+html[data-vt='palette'] ::view-transition-old(root),
+html[data-vt='palette'] ::view-transition-new(root) {
+  animation-duration: 0.35s;
+}
+html[data-vt='palette'] ::view-transition-old(root) {
+  animation-name: aether-vt-palette-out;
+}
+html[data-vt='palette'] ::view-transition-new(root) {
+  animation-name: aether-vt-palette-in;
+}
+@keyframes aether-vt-palette-out {
+  to {
+    opacity: 0.35;
+    filter: blur(2px);
+  }
+}
+@keyframes aether-vt-palette-in {
+  from {
+    opacity: 0.35;
+    filter: blur(2px);
+  }
+}
