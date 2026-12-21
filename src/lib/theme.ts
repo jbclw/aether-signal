@@ -6,7 +6,7 @@ export interface ThemePayload {
   density: number
   showGrid: boolean
   scanline: boolean
-  backgroundMode: 'particles' | 'fluid'
+  backgroundMode: 'particles' | 'fluid' | 'aurora'
   quality: ThemeQuality
   audioReactive: boolean
   useCoverColor?: boolean
@@ -64,7 +64,11 @@ export function validateTheme(input: unknown): Partial<ThemePayload> | null {
   }
   if (typeof obj.showGrid === 'boolean') out.showGrid = obj.showGrid
   if (typeof obj.scanline === 'boolean') out.scanline = obj.scanline
-  if (obj.backgroundMode === 'particles' || obj.backgroundMode === 'fluid') {
+  if (
+    obj.backgroundMode === 'particles' ||
+    obj.backgroundMode === 'fluid' ||
+    obj.backgroundMode === 'aurora'
+  ) {
     out.backgroundMode = obj.backgroundMode
   }
   if (typeof obj.quality === 'string' && QUALITIES.includes(obj.quality as ThemeQuality)) {

@@ -149,10 +149,15 @@ export default function CommandPalette({
       { id: 't-scan', label: ambient.scanline ? t('cmd.scanOn') : t('cmd.scanOff'), hint: 'TOGGLE', icon: SlidersHorizontal, keywords: 'scanline toggle crt 扫描线', run: ambient.toggleScanline },
       {
         id: 't-bg',
-        label: ambient.backgroundMode === 'fluid' ? t('cmd.bgToParticles') : t('cmd.bgToFluid'),
+        label:
+          ambient.backgroundMode === 'particles'
+            ? t('cmd.bgToFluid')
+            : ambient.backgroundMode === 'fluid'
+              ? t('cmd.bgToAurora')
+              : t('cmd.bgToParticles'),
         hint: 'BG',
         icon: SlidersHorizontal,
-        keywords: 'background render webgl fluid particles 背景 渲染',
+        keywords: 'background render webgl fluid particles aurora 背景 渲染 极光',
         run: ambient.toggleBackgroundMode,
       },
       {

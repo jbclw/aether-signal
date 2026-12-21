@@ -47,6 +47,7 @@ import { cn } from '../lib/utils'
 const BG_OPTIONS: { mode: BackgroundMode; labelKey: string; descKey: string; icon: typeof CircleDot }[] = [
   { mode: 'particles', labelKey: 'ambient.particles', descKey: 'ambient.particlesDesc', icon: CircleDot },
   { mode: 'fluid', labelKey: 'ambient.fluid', descKey: 'ambient.fluidDesc', icon: Droplets },
+  { mode: 'aurora', labelKey: 'ambient.aurora', descKey: 'ambient.auroraDesc', icon: Sparkles },
 ]
 
 const QUALITY_OPTIONS: { value: ThemeQuality; key: string }[] = [
@@ -359,10 +360,14 @@ export default function Ambient() {
                   <Droplets size={15} className="accent-text" />
                   <span className="mono-label">RENDER · {t('ambient.render')}</span>
                   <span className="mono-label ml-auto accent-text">
-                    {backgroundMode === 'fluid' ? 'FLUID' : 'PARTICLES'}
+                    {backgroundMode === 'fluid'
+                      ? 'FLUID'
+                      : backgroundMode === 'aurora'
+                        ? 'AURORA'
+                        : 'PARTICLES'}
                   </span>
                 </div>
-                <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
                   {BG_OPTIONS.map((opt) => {
                     const Icon = opt.icon
                     const active = backgroundMode === opt.mode

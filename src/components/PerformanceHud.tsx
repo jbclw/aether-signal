@@ -47,7 +47,14 @@ export default function PerformanceHud() {
       <div className="flex items-center gap-3">
         <span className="accent-text">{fps} FPS</span>
         <span>Q:{quality.toUpperCase()}</span>
-        <span>BG:{backgroundMode === 'fluid' ? 'FLUID' : 'PARTICLES'}</span>
+        <span>
+          BG:
+          {backgroundMode === 'fluid'
+            ? 'FLUID'
+            : backgroundMode === 'aurora'
+              ? 'AURORA'
+              : 'PARTICLES'}
+        </span>
         <span>{playing && audioReactive ? 'AUDIO●' : playing ? 'AUDIO○' : 'IDLE'}</span>
       </div>
     </div>

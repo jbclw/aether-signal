@@ -18,7 +18,7 @@ import {
 } from '../lib/theme'
 
 export type AccentName = 'lime' | 'cyan' | 'magenta' | 'amber'
-export type BackgroundMode = 'particles' | 'fluid'
+export type BackgroundMode = 'particles' | 'fluid' | 'aurora'
 
 export interface AccentOption {
   name: AccentName
@@ -119,7 +119,9 @@ function readStored(): Stored {
       showGrid: typeof parsed.showGrid === 'boolean' ? parsed.showGrid : fallback.showGrid,
       scanline: typeof parsed.scanline === 'boolean' ? parsed.scanline : fallback.scanline,
       backgroundMode:
-        parsed.backgroundMode === 'fluid' || parsed.backgroundMode === 'particles'
+        parsed.backgroundMode === 'fluid' ||
+        parsed.backgroundMode === 'particles' ||
+        parsed.backgroundMode === 'aurora'
           ? parsed.backgroundMode
           : fallback.backgroundMode,
       quality: QUALITIES.includes(parsed.quality as ThemeQuality)
@@ -229,7 +231,10 @@ export function AmbientProvider({ children }: { children: ReactNode }) {
   const toggleScanline = useCallback(() => setScanline((v) => !v), [])
   const setBackgroundMode = useCallback((m: BackgroundMode) => setBackgroundModeState(m), [])
   const toggleBackgroundMode = useCallback(
-    () => setBackgroundModeState((v) => (v === 'particles' ? 'fluid' : 'particles')),
+    () =>
+      setBackgroundModeState((v) =>
+        v === 'particles' ? 'fluid' : v === 'fluid' ? 'aurora' : 'particles',
+      ),
     [],
   )
   const setQuality = useCallback((q: ThemeQuality) => setQualityState(q), [])

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { cn } from '../lib/utils'
 
 interface GlassPanelProps {
@@ -18,6 +18,13 @@ export default function GlassPanel({
   index,
   label,
 }: GlassPanelProps) {
+  // 指针移动时更新高光位置，让玻璃面板带一点跟随光标的折射光
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const el = e.currentTarget
+    const rect = el.getBoundingClientRect()
+    el.style.setProperty('--spot-x', (e.clientX - rect.left).toFixed(1) + 'px')
+    el.style.setProperty('--spot-y', (e.clientY - rect.top).toFixed(1) + 'px')
+  }
   return (
     <div className={cn('relative', className)}>
       {/* 四角标记 */}
@@ -25,9 +32,12 @@ export default function GlassPanel({
       <span className="pointer-events-none absolute -right-px -top-px h-3 w-3 border-r border-t border-white/30" />
       <span className="pointer-events-none absolute -bottom-px -left-px h-3 w-3 border-b border-l border-white/30" />
       <span className="pointer-events-none absolute -bottom-px -right-px h-3 w-3 border-b border-r border-white/30" />
-      <div className={cn('relative h-full w-full', strong ? 'glass-strong' : 'glass')}>
+      <div
+        onPointerMove={onPointerMove}
+        className={cn('glass-spotlight relative h-full w-full', strong ? 'glass-strong' : 'glass')}
+      >
         {(index || label) && (
-          <div className="flex items-center justify-between border-b border-white/5 px-5 py-3">
+          <div className="relative z-[1] flex items-center justify-between border-b border-white/5 px-5 py-3">
             {index && (
               <span className="mono-label accent-text">{index}</span>
             )}
@@ -36,7 +46,7 @@ export default function GlassPanel({
             )}
           </div>
         )}
-        <div className="relative">{children}</div>
+        <div className="relative z-[1]">{children}</div>
       </div>
     </div>
   )

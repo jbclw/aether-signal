@@ -27,6 +27,7 @@ describe('theme sharing', () => {
   it('validates and clamps values', () => {
     const v = validateTheme({ accent: 'bad', density: 99, quality: 'low', extra: 1 })
     expect(v).toEqual({ density: 1.5, quality: 'low' })
+    expect(validateTheme({ backgroundMode: 'aurora' })).toEqual({ backgroundMode: 'aurora' })
     expect(validateTheme('nope')).toBeNull()
     expect(validateTheme({})).toBeNull()
   })

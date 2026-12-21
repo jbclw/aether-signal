@@ -555,3 +555,53 @@ html[data-vt='palette'] ::view-transition-new(root) {
   }
 }
 
+
+/* ============================================================
+   视觉打磨：玻璃光标高光 / 章节流光
+   ============================================================ */
+
+.glass-spotlight {
+  position: relative;
+  overflow: hidden;
+}
+.glass-spotlight::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(
+      340px circle at var(--spot-x, 50%) var(--spot-y, 0%),
+      rgba(255, 255, 255, 0.07),
+      transparent 65%
+    ),
+    radial-gradient(
+      140px circle at var(--spot-x, 50%) var(--spot-y, 0%),
+      var(--accent-soft),
+      transparent 72%
+    );
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  pointer-events: none;
+}
+.glass-spotlight:hover::before {
+  opacity: 1;
+}
+
+.section-beam {
+  position: relative;
+  overflow: hidden;
+}
+.section-beam::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--accent-soft), transparent);
+  transform: translateX(-100%);
+  animation: section-beam-slide 5.5s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes section-beam-slide {
+  0%, 45% { transform: translateX(-100%); }
+  80%, 100% { transform: translateX(100%); }
+}

@@ -12,6 +12,7 @@ import { SynthProvider } from './store/synth'
 import { OrbitProvider } from './store/orbit'
 import ParticleField from './components/ParticleField'
 import FluidField from './components/FluidField'
+import AuroraField from './components/AuroraField'
 import CursorGlow from './components/CursorGlow'
 import Nav from './components/Nav'
 import Footer from './components/Footer'
@@ -204,6 +205,14 @@ function Shell() {
       <div className="fixed inset-0 z-0">
         {backgroundMode === 'fluid' ? (
           <FluidField
+            density={density}
+            quality={quality}
+            analyser={music.analyser}
+            playing={music.playing}
+            audioReactive={audioReactive}
+          />
+        ) : backgroundMode === 'aurora' ? (
+          <AuroraField
             density={density}
             quality={quality}
             analyser={music.analyser}
