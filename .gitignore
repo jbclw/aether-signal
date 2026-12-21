@@ -7,3 +7,8 @@ dist-ssr
 .vscode/*
 !.vscode/extensions.json
 *.log
+
+# 本地音乐：仅保留在本地，不随仓库 / Release 发布
+public/ambient-music/*
+!public/ambient-music/README.md
+!public/ambient-music/音乐存放说明.txt

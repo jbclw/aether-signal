@@ -246,7 +246,7 @@ aether/
 
 #### 方式一：扫描目录（默认）
 
-1. 将音频文件放入 `public/ambient-music/`（支持 `.mp3` / `.flac` / `.wav` / `.ogg` / `.m4a` / `.aac` / `.ape` / `.opus`）
+1. 将音频文件放入 `public/ambient-music/`（支持 `.mp3` / `.flac` / `.wav` / `.ogg` / `.m4a` / `.aac` / `.ape` / `.opus`）；音频与歌词文件已加入 `.gitignore`，不随仓库和 Release 压缩包发布
 2. **无需修改任何清单文件**，播放器自动扫描目录
 3. 点击浮层顶部「刷新」按钮即可加载新曲目（无需重启 dev server）
 
