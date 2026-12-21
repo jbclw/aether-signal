@@ -3,6 +3,7 @@ import { Mail, MessageCircle, Youtube, X, Copy, Check } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useSound } from '../store/sound'
 import { useT } from '../store/i18n'
+import { useDialogA11y } from '../hooks/useDialogA11y'
 import { cn } from '../lib/utils'
 
 interface AboutDialogProps {
@@ -14,16 +15,7 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
   const sound = useSound()
   const t = useT()
   const [copied, setCopied] = useState<string | null>(null)
-
-  // Esc 关闭
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  const dialogRef = useDialogA11y<HTMLDivElement>(open, onClose)
 
   // 打开时播音效
   useEffect(() => {
@@ -32,11 +24,36 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
   }, [open])
 
   const copy = (text: string, label: string) => {
-    navigator.clipboard?.writeText(text).then(() => {
+    const finish = (ok: boolean) => {
+      if (!ok) return
       setCopied(label)
       sound.play('click')
       setTimeout(() => setCopied(null), 1600)
-    })
+    }
+    const legacyCopy = (): boolean => {
+      try {
+        const ta = document.createElement('textarea')
+        ta.value = text
+        ta.setAttribute('readonly', '')
+        ta.style.position = 'fixed'
+        ta.style.top = '-9999px'
+        document.body.appendChild(ta)
+        ta.select()
+        const ok = document.execCommand('copy')
+        document.body.removeChild(ta)
+        return ok
+      } catch {
+        return false
+      }
+    }
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard
+        .writeText(text)
+        .then(() => finish(true))
+        .catch(() => finish(legacyCopy()))
+    } else {
+      finish(legacyCopy())
+    }
   }
 
   const contacts = [
@@ -87,6 +104,11 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
 
           {/* 弹窗主体 */}
           <motion.div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="about-dialog-title"
+            tabIndex={-1}
             initial={{ opacity: 0, y: 16, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.98 }}
@@ -101,6 +123,7 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
 
             {/* 关闭按钮 */}
             <button
+              data-autofocus
               onClick={() => {
                 sound.play('close')
                 onClose()
@@ -121,7 +144,7 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
               </div>
 
               {/* 名字 */}
-              <h2 className="display mt-6 text-4xl text-grad md:text-5xl">
+              <h2 id="about-dialog-title" className="display mt-6 text-4xl text-grad md:text-5xl">
                 jbclw
               </h2>
 

@@ -1,16 +1,16 @@
 import { useEffect, useRef } from 'react'
 import { useMusic } from '../store/music'
+import { drawVisualization } from '../lib/visualizers'
 
 /**
  * Hero 背景可视化层
  * 与浮层 MusicVisualizer 共享 AnalyserNode，但渲染更克制：
  * - 低饱和度、大模糊、低透明度，作为氛围背景而非主体
- * - 仅在 heroViz && playing 时激活
+ * - 仅在 heroViz && playing 时激活；未激活时不运行 rAF
  */
 export default function HeroVisualizer() {
   const { analyser, playing, vizMode, heroViz } = useMusic()
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const rafRef = useRef<number>(0)
   const modeRef = useRef(vizMode)
   modeRef.current = vizMode
 
@@ -20,34 +20,30 @@ export default function HeroVisualizer() {
     const canvas = canvasRef.current
     if (!canvas) return
     const ctx = canvas.getContext('2d')
-    if (!canvas || !ctx) return
+    if (!ctx) return
 
     const readAccent = () => {
       const cs = getComputedStyle(document.documentElement)
       return {
         accent: cs.getPropertyValue('--accent').trim() || '#7dd3fc',
         glow: cs.getPropertyValue('--accent-glow').trim() || '#7dd3fc66',
+        primary: cs.getPropertyValue('--text-primary').trim() || '#ffffff',
       }
     }
-
-    const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2)
-      const rect = canvas.getBoundingClientRect()
-      canvas.width = Math.max(1, Math.floor(rect.width * dpr))
-      canvas.height = Math.max(1, Math.floor(rect.height * dpr))
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    }
-    resize()
-    const ro = new ResizeObserver(resize)
-    ro.observe(canvas)
 
     const freqBuf = analyser ? new Uint8Array(analyser.frequencyBinCount) : null
 
     // 平滑能量值，避免抖动
     let smoothEnergy = 0
+    let raf = 0
+    let running = false
 
-    const draw = () => {
-      rafRef.current = requestAnimationFrame(draw)
+    const clearCanvas = () => {
+      const rect = canvas.getBoundingClientRect()
+      ctx.clearRect(0, 0, rect.width, rect.height)
+    }
+
+    const renderFrame = () => {
       const rect = canvas.getBoundingClientRect()
       const w = rect.width
       const h = rect.height
@@ -68,13 +64,55 @@ export default function HeroVisualizer() {
       const m = modeRef.current
       if (m === 'bars') drawBarsBg(ctx, w, h, freqBuf, colors, smoothEnergy)
       else if (m === 'wave') drawWaveBg(ctx, w, h, freqBuf, colors, smoothEnergy)
-      else drawCircularBg(ctx, w, h, freqBuf, colors, smoothEnergy)
+      else if (m === 'circular') drawCircularBg(ctx, w, h, freqBuf, colors, smoothEnergy)
+      else drawVisualization(ctx, m, w, h, { freq: freqBuf, time: null }, colors)
     }
-    draw()
+
+    const loop = () => {
+      if (!running) return
+      renderFrame()
+      raf = requestAnimationFrame(loop)
+    }
+    const start = () => {
+      if (running) return
+      running = true
+      raf = requestAnimationFrame(loop)
+    }
+    const stop = () => {
+      running = false
+      cancelAnimationFrame(raf)
+      raf = 0
+    }
+
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      const rect = canvas.getBoundingClientRect()
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr))
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr))
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      if (!active || !running) clearCanvas()
+    }
+    resize()
+    if (active) {
+      if (!document.hidden) start()
+      else clearCanvas()
+    } else {
+      clearCanvas()
+    }
+
+    const ro = new ResizeObserver(resize)
+    ro.observe(canvas)
+    const onVis = () => {
+      if (!active) return
+      if (document.hidden) stop()
+      else start()
+    }
+    document.addEventListener('visibilitychange', onVis)
 
     return () => {
-      cancelAnimationFrame(rafRef.current)
+      stop()
       ro.disconnect()
+      document.removeEventListener('visibilitychange', onVis)
     }
   }, [analyser, active])
 

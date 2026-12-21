@@ -9,63 +9,161 @@ import {
   type ReactNode,
 } from 'react'
 
-/**
- * 音效名称：每个对应一种合成音色
- */
 export type SoundName =
-  | 'click' // 按钮点击：短促 tick
-  | 'toggle' // 开关切换：轻 pop
-  | 'open' // 面板打开：上扬
-  | 'close' // 面板关闭：下沉
-  | 'success' // 计时器完成：和弦
-  | 'accent' // 主题色切换：铃声
+  | 'click'
+  | 'toggle'
+  | 'open'
+  | 'close'
+  | 'success'
+  | 'accent'
+
+export type NoiseType = 'off' | 'white' | 'pink' | 'brown' | 'rain'
 
 interface SoundState {
   /** 总开关，默认关闭（避免打扰） */
   enabled: boolean
-  /** 0~1 音量 */
+  /** SFX 0~1 音量 */
   volume: number
+  noiseType: NoiseType
+  noiseVolume: number
+  /** 第二层噪声（与主噪声混合；off 表示不使用） */
+  noiseTypeB: NoiseType
+  /** 第二层噪声相对主噪声的音量比例 0..1 */
+  noiseMix: number
   setEnabled: (v: boolean) => void
   toggle: () => void
   setVolume: (v: number) => void
+  setNoiseType: (t: NoiseType) => void
+  setNoiseVolume: (v: number) => void
+  setNoiseTypeB: (t: NoiseType) => void
+  setNoiseMix: (v: number) => void
   /** 播放指定音效；若未启用则静默跳过 */
   play: (name: SoundName) => void
 }
 
 const Ctx = createContext<SoundState | null>(null)
-
 const STORAGE_KEY = 'aether.sound.v1'
+const NOISE_TYPES: NoiseType[] = ['off', 'white', 'pink', 'brown', 'rain']
 
 interface Stored {
   enabled: boolean
   volume: number
+  noiseType: NoiseType
+  noiseVolume: number
+  noiseTypeB: NoiseType
+  noiseMix: number
+}
+
+interface NoiseLayer {
+  source: AudioBufferSourceNode
+  gain: GainNode
+  extras: AudioNode[]
+  scale: number
 }
 
 function readStored(): Stored {
-  const fallback: Stored = { enabled: false, volume: 0.6 }
+  const fallback: Stored = {
+    enabled: false,
+    volume: 0.6,
+    noiseType: 'off',
+    noiseVolume: 0.5,
+    noiseTypeB: 'off',
+    noiseMix: 0.5,
+  }
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return fallback
-    return { ...fallback, ...JSON.parse(raw) }
+    const parsed = JSON.parse(raw) as Partial<Stored>
+    return {
+      enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : fallback.enabled,
+      volume:
+        typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)
+          ? Math.min(1, Math.max(0, parsed.volume))
+          : fallback.volume,
+      noiseType: NOISE_TYPES.includes(parsed.noiseType as NoiseType)
+        ? (parsed.noiseType as NoiseType)
+        : fallback.noiseType,
+      noiseVolume:
+        typeof parsed.noiseVolume === 'number' && Number.isFinite(parsed.noiseVolume)
+          ? Math.min(1, Math.max(0, parsed.noiseVolume))
+          : fallback.noiseVolume,
+      noiseTypeB: NOISE_TYPES.includes(parsed.noiseTypeB as NoiseType)
+        ? (parsed.noiseTypeB as NoiseType)
+        : fallback.noiseTypeB,
+      noiseMix:
+        typeof parsed.noiseMix === 'number' && Number.isFinite(parsed.noiseMix)
+          ? Math.min(1, Math.max(0, parsed.noiseMix))
+          : fallback.noiseMix,
+    }
   } catch {
     return fallback
   }
+}
+
+function createNoiseBuffer(
+  ctx: AudioContext,
+  type: Exclude<NoiseType, 'off'>,
+): AudioBuffer {
+  const seconds = 4
+  const length = Math.max(1, Math.floor(ctx.sampleRate * seconds))
+  // 双声道：左右声道独立采样，形成更自然的立体声宽度
+  const buffer = ctx.createBuffer(2, length, ctx.sampleRate)
+  for (let channel = 0; channel < 2; channel++) {
+    const data = buffer.getChannelData(channel)
+    if (type === 'white' || type === 'rain') {
+      for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1
+    } else if (type === 'pink') {
+      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0
+      for (let i = 0; i < length; i++) {
+        const white = Math.random() * 2 - 1
+        b0 = 0.99886 * b0 + white * 0.0555179
+        b1 = 0.99332 * b1 + white * 0.0750759
+        b2 = 0.969 * b2 + white * 0.153852
+        b3 = 0.8665 * b3 + white * 0.3104856
+        b4 = 0.55 * b4 + white * 0.5329522
+        b5 = -0.7616 * b5 - white * 0.016898
+        data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11
+        b6 = white * 0.115926
+      }
+    } else {
+      let lastOut = 0
+      for (let i = 0; i < length; i++) {
+        const white = Math.random() * 2 - 1
+        lastOut = (lastOut + 0.02 * white) / 1.02
+        data[i] = lastOut * 3.5
+      }
+    }
+  }
+  return buffer
 }
 
 export function SoundProvider({ children }: { children: ReactNode }) {
   const initial = useMemo(readStored, [])
   const [enabled, setEnabledState] = useState<boolean>(initial.enabled)
   const [volume, setVolumeState] = useState<number>(initial.volume)
+  const [noiseType, setNoiseTypeState] = useState<NoiseType>(initial.noiseType)
+  const [noiseVolume, setNoiseVolumeState] = useState<number>(initial.noiseVolume)
+  const [noiseTypeB, setNoiseTypeBState] = useState<NoiseType>(initial.noiseTypeB)
+  const [noiseMix, setNoiseMixState] = useState<number>(initial.noiseMix)
   const ctxRef = useRef<AudioContext | null>(null)
+  const primaryLayerRef = useRef<NoiseLayer | null>(null)
+  const secondaryLayerRef = useRef<NoiseLayer | null>(null)
+  const noiseVolumeRef = useRef(noiseVolume)
+  noiseVolumeRef.current = noiseVolume
+  const noiseMixRef = useRef(noiseMix)
+  noiseMixRef.current = noiseMix
 
   // 持久化
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ enabled, volume }))
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ enabled, volume, noiseType, noiseVolume, noiseTypeB, noiseMix }),
+      )
     } catch {
       /* ignore */
     }
-  }, [enabled, volume])
+  }, [enabled, volume, noiseType, noiseVolume, noiseTypeB, noiseMix])
 
   /** 懒加载 AudioContext，首次调用时创建（满足浏览器自动播放策略） */
   const getCtx = useCallback((): AudioContext | null => {
@@ -73,12 +171,10 @@ export function SoundProvider({ children }: { children: ReactNode }) {
     if (!ctxRef.current) {
       const AC =
         window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext })
-          .webkitAudioContext
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
       if (!AC) return null
       ctxRef.current = new AC()
     }
-    // Safari 会把 ctx 挂起，每次播放前尝试 resume
     if (ctxRef.current.state === 'suspended') {
       void ctxRef.current.resume().catch(() => {})
     }
@@ -98,27 +194,148 @@ export function SoundProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('visibilitychange', onVis)
   }, [enabled])
 
+  const disconnectLayer = useCallback((layer: NoiseLayer) => {
+    for (const node of [layer.source, layer.gain, ...layer.extras]) {
+      try {
+        node.disconnect()
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [])
+
+  /** 停止一层噪声：默认 250ms 淡出后断开，避免咔嗒声 */
+  const stopLayer = useCallback((layer: NoiseLayer | null, immediate = false) => {
+    if (!layer) return
+    const ctx = ctxRef.current
+    if (!immediate && ctx && ctx.state === 'running') {
+      const t = ctx.currentTime
+      try {
+        layer.gain.gain.cancelScheduledValues(t)
+        layer.gain.gain.setValueAtTime(Math.max(0.0001, layer.gain.gain.value), t)
+        layer.gain.gain.linearRampToValueAtTime(0.0001, t + 0.25)
+        layer.source.stop(t + 0.28)
+      } catch {
+        try {
+          layer.source.stop()
+        } catch {
+          /* ignore */
+        }
+      }
+      window.setTimeout(() => disconnectLayer(layer), 340)
+    } else {
+      try {
+        layer.source.stop()
+      } catch {
+        /* ignore */
+      }
+      disconnectLayer(layer)
+    }
+  }, [disconnectLayer])
+
+  const makeLayer = useCallback(
+    (ctx: AudioContext, type: Exclude<NoiseType, 'off'>, baseGain: number): NoiseLayer => {
+      const source = ctx.createBufferSource()
+      source.buffer = createNoiseBuffer(ctx, type)
+      source.loop = true
+      const gain = ctx.createGain()
+      const scale = type === 'rain' ? 0.25 : 0.35
+      const target = Math.max(0.0001, baseGain * scale)
+      const t0 = ctx.currentTime
+      gain.gain.setValueAtTime(0.0001, t0)
+      gain.gain.linearRampToValueAtTime(target, t0 + 0.45)
+      let tail: AudioNode = source
+      const extras: AudioNode[] = []
+      if (type === 'rain') {
+        const hp = ctx.createBiquadFilter()
+        hp.type = 'highpass'
+        hp.frequency.value = 900
+        const lp = ctx.createBiquadFilter()
+        lp.type = 'lowpass'
+        lp.frequency.value = 6500
+        source.connect(hp)
+        hp.connect(lp)
+        tail = lp
+        extras.push(hp, lp)
+      }
+      tail.connect(gain)
+      gain.connect(ctx.destination)
+      source.start()
+      return { source, gain, extras, scale }
+    },
+    [],
+  )
+
+  // 主噪声层
+  useEffect(() => {
+    if (!enabled || noiseType === 'off') return
+    let disposed = false
+    const ensure = () => {
+      if (disposed) return
+      const ctx = getCtx()
+      if (!ctx || primaryLayerRef.current) return
+      primaryLayerRef.current = makeLayer(ctx, noiseType, noiseVolumeRef.current)
+    }
+    ensure()
+    window.addEventListener('pointerdown', ensure, { passive: true })
+    return () => {
+      disposed = true
+      window.removeEventListener('pointerdown', ensure)
+      const layer = primaryLayerRef.current
+      primaryLayerRef.current = null
+      stopLayer(layer)
+    }
+  }, [enabled, noiseType, getCtx, makeLayer, stopLayer])
+
+  // 副噪声层（与主噪声混合）
+  useEffect(() => {
+    if (!enabled || noiseTypeB === 'off') return
+    let disposed = false
+    const ensure = () => {
+      if (disposed) return
+      const ctx = getCtx()
+      if (!ctx || secondaryLayerRef.current) return
+      secondaryLayerRef.current = makeLayer(ctx, noiseTypeB, noiseVolumeRef.current * noiseMixRef.current)
+    }
+    ensure()
+    window.addEventListener('pointerdown', ensure, { passive: true })
+    return () => {
+      disposed = true
+      window.removeEventListener('pointerdown', ensure)
+      const layer = secondaryLayerRef.current
+      secondaryLayerRef.current = null
+      stopLayer(layer)
+    }
+  }, [enabled, noiseTypeB, getCtx, makeLayer, stopLayer])
+
+  // 噪声音量与双层混合比例实时更新（平滑过渡）
+  useEffect(() => {
+    const ctx = ctxRef.current
+    if (!ctx) return
+    const apply = (layer: NoiseLayer | null, target: number) => {
+      if (!layer) return
+      const value = Math.max(0.0001, target)
+      try {
+        layer.gain.gain.cancelScheduledValues(ctx.currentTime)
+        layer.gain.gain.setTargetAtTime(value, ctx.currentTime, 0.06)
+      } catch {
+        try {
+          layer.gain.gain.value = value
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    const primary = primaryLayerRef.current
+    const secondary = secondaryLayerRef.current
+    apply(primary, noiseVolume * (primary?.scale ?? 0.35))
+    apply(secondary, noiseVolume * noiseMix * (secondary?.scale ?? 0.35))
+  }, [noiseVolume, noiseMix, noiseType, noiseTypeB, enabled])
+
   /** 合成单音：振荡器 + 增益包络 */
   const tone = useCallback(
-    (
-      ctx: AudioContext,
-      opts: {
-        freq: number
-        type?: OscillatorType
-        gain?: number
-        attack?: number
-        decay?: number
-        delay?: number
-      },
-    ) => {
-      const {
-        freq,
-        type = 'sine',
-        gain = 0.18,
-        attack = 0.005,
-        decay = 0.18,
-        delay = 0,
-      } = opts
+    (ctx: AudioContext, opts: { freq: number; type?: OscillatorType; gain?: number; attack?: number; decay?: number; delay?: number }) => {
+      const { freq, type = 'sine', gain = 0.18, attack = 0.005, decay = 0.18, delay = 0 } = opts
       const t0 = ctx.currentTime + delay
       const osc = ctx.createOscillator()
       const g = ctx.createGain()
@@ -126,8 +343,10 @@ export function SoundProvider({ children }: { children: ReactNode }) {
       osc.frequency.setValueAtTime(freq, t0)
       osc.connect(g)
       g.connect(ctx.destination)
+      // 指数包络目标不能为 0（音量为 0 时浏览器会抛错），钳制到极小正值
+      const peak = Math.max(0.0001, gain * volume)
       g.gain.setValueAtTime(0.0001, t0)
-      g.gain.exponentialRampToValueAtTime(gain * volume, t0 + attack)
+      g.gain.exponentialRampToValueAtTime(peak, t0 + attack)
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + attack + decay)
       osc.start(t0)
       osc.stop(t0 + attack + decay + 0.02)
@@ -140,37 +359,30 @@ export function SoundProvider({ children }: { children: ReactNode }) {
       if (!enabled) return
       const ctx = getCtx()
       if (!ctx) return
-
       switch (name) {
         case 'click':
-          // 短促高频 tick
           tone(ctx, { freq: 880, type: 'triangle', gain: 0.12, decay: 0.06 })
           break
         case 'toggle':
-          // 轻柔 pop：双音叠加
           tone(ctx, { freq: 520, type: 'sine', gain: 0.14, decay: 0.1 })
           tone(ctx, { freq: 780, type: 'sine', gain: 0.08, decay: 0.14, delay: 0.02 })
           break
         case 'open':
-          // 上扬：从 440 滑到 880
           tone(ctx, { freq: 440, type: 'sine', gain: 0.14, decay: 0.18 })
           tone(ctx, { freq: 660, type: 'sine', gain: 0.12, decay: 0.22, delay: 0.06 })
           tone(ctx, { freq: 880, type: 'sine', gain: 0.1, decay: 0.28, delay: 0.12 })
           break
         case 'close':
-          // 下沉：从 660 滑到 330
           tone(ctx, { freq: 660, type: 'sine', gain: 0.12, decay: 0.16 })
           tone(ctx, { freq: 495, type: 'sine', gain: 0.1, decay: 0.2, delay: 0.06 })
           tone(ctx, { freq: 330, type: 'sine', gain: 0.1, decay: 0.26, delay: 0.12 })
           break
         case 'success':
-          // 完成提示：三音和弦
           tone(ctx, { freq: 523.25, type: 'sine', gain: 0.14, decay: 0.5 })
           tone(ctx, { freq: 659.25, type: 'sine', gain: 0.12, decay: 0.55, delay: 0.04 })
           tone(ctx, { freq: 783.99, type: 'sine', gain: 0.1, decay: 0.7, delay: 0.08 })
           break
         case 'accent':
-          // 主题色切换：铃声（高八度）
           tone(ctx, { freq: 1320, type: 'sine', gain: 0.12, decay: 0.35 })
           tone(ctx, { freq: 1760, type: 'sine', gain: 0.08, decay: 0.4, delay: 0.05 })
           break
@@ -181,7 +393,6 @@ export function SoundProvider({ children }: { children: ReactNode }) {
 
   const setEnabled = useCallback((v: boolean) => {
     setEnabledState(v)
-    // 首次启用时立即初始化 AudioContext（此时一定有用户手势）
     if (v) {
       const ctx = getCtx()
       if (ctx && ctx.state === 'suspended') void ctx.resume().catch(() => {})
@@ -190,9 +401,27 @@ export function SoundProvider({ children }: { children: ReactNode }) {
 
   const toggle = useCallback(() => setEnabled(!enabled), [enabled, setEnabled])
   const setVolume = useCallback((v: number) => setVolumeState(v), [])
+  const setNoiseType = useCallback((t: NoiseType) => setNoiseTypeState(t), [])
+  const setNoiseVolume = useCallback((v: number) => setNoiseVolumeState(v), [])
+  const setNoiseTypeB = useCallback((t: NoiseType) => setNoiseTypeBState(t), [])
+  const setNoiseMix = useCallback((v: number) => setNoiseMixState(Math.min(1, Math.max(0, v))), [])
 
-  const value: SoundState = { enabled, volume, setEnabled, toggle, setVolume, play }
-
+  const value: SoundState = {
+    enabled,
+    volume,
+    noiseType,
+    noiseVolume,
+    noiseTypeB,
+    noiseMix,
+    setEnabled,
+    toggle,
+    setVolume,
+    setNoiseType,
+    setNoiseVolume,
+    setNoiseTypeB,
+    setNoiseMix,
+    play,
+  }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 

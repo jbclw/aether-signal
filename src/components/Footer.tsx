@@ -1,13 +1,7 @@
-import { useEffect, useState } from 'react'
 import { useT } from '../store/i18n'
 
 export default function Footer() {
-  const [build, setBuild] = useState('')
   const t = useT()
-  useEffect(() => {
-    // 一个稳定的伪构建号，基于会话
-    setBuild(`b${Date.now().toString(36).slice(-5).toUpperCase()}`)
-  }, [])
 
   return (
     <footer className="relative border-t border-white/5 px-6 py-12 md:px-12">
@@ -26,7 +20,7 @@ export default function Footer() {
             SIGNAL · STABLE
           </div>
           <div className="mono-label">
-            v0.5.0 · {build} · {t('footer.launch')}
+            v{__APP_VERSION__} · {__APP_BUILD__} · {t('footer.launch')}
           </div>
         </div>
       </div>

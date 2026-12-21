@@ -20,9 +20,9 @@ export default {
         },
       },
       fontFamily: {
-        display: ['Unbounded', 'system-ui', 'sans-serif'],
-        sans: ['Manrope', 'system-ui', 'sans-serif'],
-        mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+        display: ['Unbounded Variable', 'Unbounded', 'system-ui', 'sans-serif'],
+        sans: ['Manrope Variable', 'Manrope', 'system-ui', 'sans-serif'],
+        mono: ['JetBrains Mono Variable', 'JetBrains Mono', 'ui-monospace', 'monospace'],
       },
       letterSpacing: {
         ultra: '0.32em',

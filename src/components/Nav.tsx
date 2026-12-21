@@ -1,19 +1,12 @@
 import { motion, useScroll, useSpring } from 'framer-motion'
 import { Command, User, Languages } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTime } from '../hooks/useTime'
 import { useViewTransition } from '../hooks/useViewTransition'
 import { useT, useI18n } from '../store/i18n'
+import { useLayout } from '../store/layout'
+import { SECTION_DEFS } from '../lib/sections'
 import { pad2 } from '../lib/utils'
-
-const SECTIONS = [
-  { id: 'hero-anchor', labelKey: 'nav.top' },
-  { id: 'chronos', labelKey: 'nav.chronos' },
-  { id: 'pulse', labelKey: 'nav.pulse' },
-  { id: 'notes', labelKey: 'nav.notes' },
-  { id: 'focus', labelKey: 'nav.focus' },
-  { id: 'ambient', labelKey: 'nav.ambient' },
-]
 
 export default function Nav({
   onOpenPalette,
@@ -29,6 +22,17 @@ export default function Nav({
   const { lang, toggleLang } = useI18n()
   const [active, setActive] = useState('hero-anchor')
   const transition = useViewTransition()
+  const { visibleOrder } = useLayout()
+  const sections = useMemo(
+    () => [
+      { id: 'hero-anchor', labelKey: 'nav.top' },
+      ...visibleOrder.map((id) => ({
+        id,
+        labelKey: SECTION_DEFS.find((s) => s.id === id)?.labelKey ?? id,
+      })),
+    ],
+    [visibleOrder],
+  )
 
   const goTo = (id: string) => transition(id, { variant: 'nav' })
 
@@ -41,12 +45,12 @@ export default function Nav({
       },
       { rootMargin: '-45% 0px -45% 0px' },
     )
-    SECTIONS.forEach((s) => {
+    sections.forEach((s) => {
       const el = document.getElementById(s.id)
       if (el) obs.observe(el)
     })
     return () => obs.disconnect()
-  }, [])
+  }, [sections])
 
   return (
     <>
@@ -57,7 +61,10 @@ export default function Nav({
       />
 
       {/* 顶栏 */}
-      <header className="fixed left-0 right-0 top-0 z-[120] flex items-center justify-between px-6 py-5 md:px-12">
+      <header
+        className="fixed left-0 right-0 top-0 z-[120] flex items-center justify-between px-6 py-5 md:px-12"
+        style={{ paddingTop: 'max(1.25rem, env(safe-area-inset-top))' }}
+      >
         <a
           href="#hero-anchor"
           onClick={(e) => {
@@ -106,14 +113,14 @@ export default function Nav({
           >
             <Command size={12} />
             <span className="hidden sm:inline">{t('nav.cmd')}</span>
-            <kbd className="mono-label rounded border border-white/10 px-1">⌘K</kbd>
+            <kbd className="mono-label hidden rounded border border-white/10 px-1 sm:inline">⌘K</kbd>
           </button>
         </div>
       </header>
 
       {/* 右侧导航点 */}
       <nav className="fixed right-5 top-1/2 z-[110] hidden -translate-y-1/2 flex-col gap-3 md:flex">
-        {SECTIONS.map((s) => (
+        {sections.map((s) => (
           <a
             key={s.id}
             href={`#${s.id}`}

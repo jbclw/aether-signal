@@ -1,10 +1,15 @@
 import { useEffect, useRef } from 'react'
+import type { ThemeQuality } from '../lib/theme'
 
 interface ParticleFieldProps {
   /** 粒子密度系数 0~1.5，受 Ambient 控制 */
   density?: number
   /** 是否启用鼠标互动连线 */
   interactive?: boolean
+  quality?: ThemeQuality
+  analyser?: AnalyserNode | null
+  playing?: boolean
+  audioReactive?: boolean
   className?: string
 }
 
@@ -21,14 +26,21 @@ interface Particle {
  * - 自适应 devicePixelRatio
  * - 粒子数随屏幕面积缩放，移动端自动降级
  * - 鼠标附近粒子产生连线
- * - prefers-reduced-motion 时降级为静态星点
+ * - prefers-reduced-motion 时降级为静态星点，主题色/resize 时重绘
  */
 export default function ParticleField({
   density = 1,
   interactive = true,
+  quality = 'high',
+  analyser = null,
+  playing = false,
+  audioReactive = true,
   className,
 }: ParticleFieldProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  // 音频状态放 ref，播放状态变化时不重建粒子
+  const audioRef = useRef({ analyser, active: false })
+  audioRef.current = { analyser, active: !!audioReactive && !!playing }
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -36,14 +48,22 @@ export default function ParticleField({
     const ctx = canvas.getContext('2d', { alpha: true })
     if (!ctx) return
 
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const isMobile = window.matchMedia('(max-width: 768px)').matches
+    const mqReduce = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const mqMobile = window.matchMedia('(max-width: 768px)')
+    let reduce = mqReduce.matches
+    let isMobile = mqMobile.matches
 
     let width = 0
     let height = 0
     let dpr = 1
     let particles: Particle[] = []
     let raf = 0
+    let running = false
+    let freqAnalyser: AnalyserNode | null = null
+    let freqBuf: Uint8Array<ArrayBuffer> | null = null
+    let energy = 0
+    const qualityFactor = quality === 'high' ? 1 : quality === 'balanced' ? 0.8 : 0.55
+    const dprCap = quality === 'high' ? 2 : quality === 'balanced' ? 1.5 : 1
     const mouse = { x: -9999, y: -9999, active: false }
 
     const readAccent = (): string => {
@@ -58,7 +78,7 @@ export default function ParticleField({
       const area = width * height
       // 每 14000 像素一个粒子，密度受参数与设备控制
       const base = Math.min(area / 14000, 150)
-      let count = Math.floor(base * density * (isMobile ? 0.5 : 1))
+      let count = Math.floor(base * density * qualityFactor * (isMobile ? 0.5 : 1))
       count = Math.max(18, Math.min(count, 160))
       particles = Array.from({ length: count }, () => ({
         x: Math.random() * width,
@@ -67,16 +87,6 @@ export default function ParticleField({
         vy: (Math.random() - 0.5) * 0.18,
         r: Math.random() * 1.4 + 0.5,
       }))
-    }
-
-    const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 2)
-      width = canvas.clientWidth
-      height = canvas.clientHeight
-      canvas.width = Math.floor(width * dpr)
-      canvas.height = Math.floor(height * dpr)
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      buildParticles()
     }
 
     const drawStatic = () => {
@@ -92,15 +102,47 @@ export default function ParticleField({
       ctx.globalAlpha = 1
     }
 
+    const resize = () => {
+      dpr = Math.min(window.devicePixelRatio || 1, dprCap)
+      width = canvas.clientWidth
+      height = canvas.clientHeight
+      canvas.width = Math.floor(width * dpr)
+      canvas.height = Math.floor(height * dpr)
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      buildParticles()
+      if (reduce) drawStatic()
+    }
+
     const draw = () => {
       ctx.clearRect(0, 0, width, height)
       const accent = readAccent()
       const linkDist = isMobile ? 90 : 130
 
+      // 音频律动：低频能量驱动粒子速度与连线亮度
+      let boost = 1
+      const a = audioRef.current
+      if (a.active && a.analyser) {
+        if (freqAnalyser !== a.analyser) {
+          freqAnalyser = a.analyser
+          freqBuf = new Uint8Array(a.analyser.frequencyBinCount)
+        }
+        if (freqBuf) {
+          a.analyser.getByteFrequencyData(freqBuf)
+          const bins = Math.min(16, freqBuf.length)
+          let sum = 0
+          for (let i = 0; i < bins; i++) sum += freqBuf[i]
+          const target = bins > 0 ? sum / bins / 255 : 0
+          energy += (target - energy) * 0.18
+          boost = 1 + energy * 2.2
+        }
+      } else {
+        energy += (0 - energy) * 0.1
+      }
+
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i]
-        p.x += p.vx
-        p.y += p.vy
+        p.x += p.vx * boost
+        p.y += p.vy * boost
         if (p.x < 0 || p.x > width) p.vx *= -1
         if (p.y < 0 || p.y > height) p.vy *= -1
 
@@ -108,7 +150,7 @@ export default function ParticleField({
         ctx.beginPath()
         ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2)
         ctx.fillStyle = accent
-        ctx.globalAlpha = 0.55
+        ctx.globalAlpha = Math.min(1, 0.55 + energy * 0.3)
         ctx.fill()
 
         // 鼠标互动
@@ -138,14 +180,29 @@ export default function ParticleField({
             ctx.moveTo(p.x, p.y)
             ctx.lineTo(q.x, q.y)
             ctx.strokeStyle = accent
-            ctx.globalAlpha = (1 - d / linkDist) * 0.16
+            ctx.globalAlpha = (1 - d / linkDist) * (0.16 + energy * 0.25)
             ctx.lineWidth = 0.6
             ctx.stroke()
           }
         }
       }
       ctx.globalAlpha = 1
-      raf = requestAnimationFrame(draw)
+    }
+
+    const loop = () => {
+      if (!running) return
+      draw()
+      raf = requestAnimationFrame(loop)
+    }
+    const start = () => {
+      if (running) return
+      running = true
+      raf = requestAnimationFrame(loop)
+    }
+    const stop = () => {
+      running = false
+      cancelAnimationFrame(raf)
+      raf = 0
     }
 
     const onMove = (e: MouseEvent) => {
@@ -157,28 +214,46 @@ export default function ParticleField({
     const onLeave = () => {
       mouse.active = false
     }
+    const onWindowResize = () => resize()
+    const onMqChange = () => {
+      reduce = mqReduce.matches
+      isMobile = mqMobile.matches
+      resize()
+      if (reduce) stop()
+      else start()
+    }
+
+    // 静态模式下主题色变化也要重绘粒子
+    const accentObserver = new MutationObserver(() => {
+      if (reduce) drawStatic()
+    })
+    accentObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-accent'],
+    })
 
     resize()
-    if (reduce) {
-      drawStatic()
-    } else {
-      raf = requestAnimationFrame(draw)
-    }
+    if (!reduce) start()
     if (interactive) {
       window.addEventListener('mousemove', onMove, { passive: true })
       window.addEventListener('mouseleave', onLeave)
     }
-    window.addEventListener('resize', resize, { passive: true })
+    window.addEventListener('resize', onWindowResize, { passive: true })
+    mqReduce.addEventListener('change', onMqChange)
+    mqMobile.addEventListener('change', onMqChange)
 
     return () => {
-      cancelAnimationFrame(raf)
+      stop()
+      accentObserver.disconnect()
       if (interactive) {
         window.removeEventListener('mousemove', onMove)
         window.removeEventListener('mouseleave', onLeave)
       }
-      window.removeEventListener('resize', resize)
+      window.removeEventListener('resize', onWindowResize)
+      mqReduce.removeEventListener('change', onMqChange)
+      mqMobile.removeEventListener('change', onMqChange)
     }
-  }, [density, interactive])
+  }, [density, interactive, quality])
 
   return (
     <canvas

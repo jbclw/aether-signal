@@ -1,13 +1,16 @@
 import { motion } from 'framer-motion'
+import { Maximize2, X } from 'lucide-react'
 import { useState } from 'react'
 import { useTime } from '../hooks/useTime'
 import { useLocalStorage } from '../hooks/useLocalStorage'
+import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useSound } from '../store/sound'
 import { useT, useI18n } from '../store/i18n'
 import { pad2 } from '../lib/utils'
 import GlassPanel from '../components/GlassPanel'
 import SectionHeader from '../components/SectionHeader'
 import ScrollReveal from '../components/ScrollReveal'
+import { CountdownCard, StopwatchCard, UnixStamp, WorldClocks } from '../components/ChronosTools'
 
 const WEEKDAYS_ZH = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 const WEEKDAYS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -22,6 +25,10 @@ export default function Chronos() {
   const { lang } = useI18n()
   const [hour24, setHour24] = useLocalStorage<boolean>('aether.hour24', true)
   const [showMs] = useState(true)
+  const [clockFullscreen, setClockFullscreen] = useState(false)
+  const clockOverlayRef = useDialogA11y<HTMLDivElement>(clockFullscreen, () =>
+    setClockFullscreen(false),
+  )
   const sound = useSound()
 
   const displayHours = hour24 ? t.hours : t.hours % 12 || 12
@@ -95,6 +102,18 @@ export default function Chronos() {
                   >
                     {hour24 ? '24H' : '12H'} · {tt('chronos.toggle')} →
                   </button>
+                  <button
+                    onClick={() => {
+                      setClockFullscreen(true)
+                      sound.play('open')
+                    }}
+                    className="mono-label flex items-center gap-1 rounded-full px-2 py-2 transition hover:accent-text"
+                    data-cursor="hover"
+                    aria-label={tt('chronos.fullscreen')}
+                    title={tt('chronos.fullscreen')}
+                  >
+                    <Maximize2 size={12} /> {tt('chronos.fullscreen')}
+                  </button>
                 </div>
               </div>
 
@@ -141,9 +160,64 @@ export default function Chronos() {
                 </div>
               </div>
             </div>
+            <UnixStamp />
           </GlassPanel>
         </ScrollReveal>
+
+        <ScrollReveal delay={0.08}>
+          <div className="mt-6">
+            <WorldClocks hour24={hour24} lang={lang} />
+          </div>
+        </ScrollReveal>
+
+        <ScrollReveal delay={0.1}>
+          <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
+            <StopwatchCard />
+            <CountdownCard />
+          </div>
+        </ScrollReveal>
       </div>
+
+      {/* 全屏时钟 */}
+      {clockFullscreen && (
+        <div
+          ref={clockOverlayRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label={tt('chronos.fullscreen')}
+          tabIndex={-1}
+          className="fixed inset-0 z-[200] flex flex-col items-center justify-center bg-[var(--ink-950)]/95 px-6 backdrop-blur-xl"
+          style={{
+            paddingTop: 'env(safe-area-inset-top)',
+            paddingBottom: 'env(safe-area-inset-bottom)',
+          }}
+        >
+          <button
+            data-autofocus
+            onClick={() => setClockFullscreen(false)}
+            className="absolute right-5 top-[max(1.25rem,env(safe-area-inset-top))] flex h-10 w-10 items-center justify-center rounded-full border border-white/10 text-[var(--text-secondary)] transition hover:border-white/20 hover:text-[var(--text-primary)]"
+            aria-label={tt('chronos.exitFullscreen')}
+            title={tt('chronos.exitFullscreen')}
+            data-cursor="hover"
+          >
+            <X size={18} />
+          </button>
+          <div className="mono-label absolute left-1/2 top-[max(1.5rem,env(safe-area-inset-top))] -translate-x-1/2">
+            AETHER · CHRONOS
+          </div>
+          <div className="font-mono text-[clamp(4rem,20vw,13rem)] leading-none tracking-tight text-grad">
+            {hh}:{mm}:{ss}
+          </div>
+          <div className="mono-label mt-5 flex items-center gap-3">
+            <span>{dateStr}</span>
+            <span className="chip">{weekdays[t.date.getDay()]}</span>
+            {!hour24 && <span>{ampm}</span>}
+          </div>
+          <div className="pointer-events-none absolute inset-0 -z-10 flex items-center justify-center opacity-20">
+            <div className="h-[60vmin] w-[60vmin] rounded-full bg-[var(--accent)] blur-[120px]" />
+          </div>
+        </div>
+      )}
     </section>
   )
 }

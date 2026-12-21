@@ -1,0 +1,123 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  type ReactNode,
+} from 'react'
+import { nanoid } from '../lib/nanoid'
+import { useLocalStorage } from '../hooks/useLocalStorage'
+
+export interface Note {
+  id: string
+  text: string
+  ts: number
+  pinned?: boolean
+  updatedAt?: number
+  /** 软删除时间；存在时位于回收站 */
+  deletedAt?: number
+}
+
+const MAX_NOTES = 200
+
+interface NotesState {
+  /** 未删除的速记 */
+  notes: Note[]
+  /** 回收站 */
+  trash: Note[]
+  addNote: (text: string) => string | null
+  updateNote: (id: string, text: string) => void
+  removeNote: (id: string) => void
+  restoreNote: (id: string) => void
+  deleteNoteForever: (id: string) => void
+  emptyTrash: () => void
+  clearNotes: () => void
+  togglePin: (id: string) => void
+}
+
+const Ctx = createContext<NotesState | null>(null)
+
+export function NotesProvider({ children }: { children: ReactNode }) {
+  const [allNotes, setAllNotes] = useLocalStorage<Note[]>('aether.notes', [])
+  const notes = useMemo(() => allNotes.filter((n) => !n.deletedAt), [allNotes])
+  const trash = useMemo(
+    () =>
+      allNotes
+        .filter((n) => !!n.deletedAt)
+        .sort((a, b) => (b.deletedAt ?? 0) - (a.deletedAt ?? 0)),
+    [allNotes],
+  )
+
+  const addNote = useCallback((text: string) => {
+    const trimmed = text.trim()
+    if (!trimmed) return null
+    const id = nanoid()
+    setAllNotes((prev) =>
+      [{ id, text: trimmed, ts: Date.now(), pinned: false }, ...prev].slice(0, MAX_NOTES),
+    )
+    return id
+  }, [setAllNotes])
+
+  const updateNote = useCallback((id: string, text: string) => {
+    const trimmed = text.trim()
+    if (!trimmed) return
+    setAllNotes((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, text: trimmed, updatedAt: Date.now() } : n)),
+    )
+  }, [setAllNotes])
+
+  // 软删除：移入回收站，可恢复
+  const removeNote = useCallback((id: string) => {
+    setAllNotes((prev) =>
+      prev.map((n) => (n.id === id && !n.deletedAt ? { ...n, deletedAt: Date.now() } : n)),
+    )
+  }, [setAllNotes])
+
+  const restoreNote = useCallback((id: string) => {
+    setAllNotes((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, deletedAt: undefined } : n)),
+    )
+  }, [setAllNotes])
+
+  const deleteNoteForever = useCallback((id: string) => {
+    setAllNotes((prev) => prev.filter((n) => n.id !== id))
+  }, [setAllNotes])
+
+  const emptyTrash = useCallback(() => {
+    setAllNotes((prev) => prev.filter((n) => !n.deletedAt))
+  }, [setAllNotes])
+
+  // 清空 = 把当前所有未删除记录移入回收站（仍可恢复）
+  const clearNotes = useCallback(() => {
+    const now = Date.now()
+    setAllNotes((prev) =>
+      prev.some((n) => !n.deletedAt)
+        ? prev.map((n) => (n.deletedAt ? n : { ...n, deletedAt: now }))
+        : prev,
+    )
+  }, [setAllNotes])
+
+  const togglePin = useCallback((id: string) => {
+    setAllNotes((prev) => prev.map((n) => (n.id === id ? { ...n, pinned: !n.pinned } : n)))
+  }, [setAllNotes])
+
+  const value: NotesState = {
+    notes,
+    trash,
+    addNote,
+    updateNote,
+    removeNote,
+    restoreNote,
+    deleteNoteForever,
+    emptyTrash,
+    clearNotes,
+    togglePin,
+  }
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+}
+
+export function useNotes(): NotesState {
+  const ctx = useContext(Ctx)
+  if (!ctx) throw new Error('useNotes must be used within NotesProvider')
+  return ctx
+}

@@ -1,9 +1,13 @@
 import { motion, useScroll, useTransform } from 'framer-motion'
 import { useRef } from 'react'
-import { ArrowDown, Command } from 'lucide-react'
+import { ArrowDown, Command, Flame, Music2, StickyNote, Timer } from 'lucide-react'
 import { useTime } from '../hooks/useTime'
 import { useViewTransition } from '../hooks/useViewTransition'
 import { useT } from '../store/i18n'
+import { useFocus } from '../store/focus'
+import { useNotes } from '../store/notes'
+import { useMusic } from '../store/music'
+import { calcStreak, todaySeconds } from '../lib/focus'
 import { pad2 } from '../lib/utils'
 import HeroVisualizer from '../components/HeroVisualizer'
 import HeroTitleGlow from '../components/HeroTitleGlow'
@@ -30,11 +34,24 @@ export default function Hero({ onOpenPalette }: { onOpenPalette: () => void }) {
   })
   const y = useTransform(scrollYProgress, [0, 1], [0, -120])
   const opacity = useTransform(scrollYProgress, [0, 0.8], [1, 0])
-  const time = useTime()
   const t = useT()
   const transition = useViewTransition()
+  const hour = new Date().getHours()
+  const greetingKey =
+    hour < 5
+      ? 'hero.greetingNight'
+      : hour < 11
+        ? 'hero.greetingMorning'
+        : hour < 14
+          ? 'hero.greetingNoon'
+          : hour < 18
+            ? 'hero.greetingAfternoon'
+            : 'hero.greetingEvening'
 
-  const timeStr = `${pad2(time.hours)}:${pad2(time.minutes)}:${pad2(time.seconds)}`
+  const startNote = () => {
+    document.getElementById('notes')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    window.setTimeout(() => window.dispatchEvent(new Event('aether:focus-note')), 350)
+  }
 
   return (
     <section
@@ -59,7 +76,7 @@ export default function Hero({ onOpenPalette }: { onOpenPalette: () => void }) {
           SIGNAL · ONLINE
         </motion.div>
         <motion.div variants={item} className="mono-label hidden sm:block">
-          {timeStr} · LOCAL
+          <HeroClock />
         </motion.div>
       </motion.div>
 
@@ -76,7 +93,7 @@ export default function Hero({ onOpenPalette }: { onOpenPalette: () => void }) {
           className="mono-label mb-6 flex items-center gap-3"
         >
           <span className="h-px w-10 bg-white/30" />
-          AETHER · 信号台 / 0.5.0
+          AETHER · 信号台 / {__APP_VERSION__}
         </motion.p>
 
         <motion.h1
@@ -91,12 +108,21 @@ export default function Hero({ onOpenPalette }: { onOpenPalette: () => void }) {
           variants={item}
           className="mt-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between"
         >
-          <p className="max-w-md text-balance text-sm leading-relaxed text-[var(--text-secondary)] md:text-base">
-            {t('hero.tagline')}
-          </p>
+          <div className="max-w-md">
+            <p className="mono-label mb-2 flex items-center gap-2">
+              <span className="chip-dot animate-pulseSoft" /> {t(greetingKey)}
+            </p>
+            <p className="text-balance text-sm leading-relaxed text-[var(--text-secondary)] md:text-base">
+              {t('hero.tagline')}
+            </p>
+          </div>
           <div className="flex flex-wrap items-center gap-3">
             <button className="btn btn-primary" onClick={onOpenPalette}>
               <Command size={14} /> {t('hero.launch')}
+            </button>
+            <HeroQuickFocus />
+            <button className="btn" onClick={startNote} data-cursor="hover">
+              <StickyNote size={14} /> {t('hero.quickNote')}
             </button>
             <a
               href="#chronos"
@@ -110,6 +136,10 @@ export default function Hero({ onOpenPalette }: { onOpenPalette: () => void }) {
               {t('hero.enter')} <ArrowDown size={14} />
             </a>
           </div>
+        </motion.div>
+
+        <motion.div variants={item} className="mt-8">
+          <HeroStatus />
         </motion.div>
       </motion.div>
 
@@ -133,4 +163,77 @@ export default function Hero({ onOpenPalette }: { onOpenPalette: () => void }) {
       </motion.div>
     </section>
   )
+}
+
+/** 今日状态条：专注 / 连续打卡 / 速记 / 正在播放 */
+function HeroStatus() {
+  const focus = useFocus()
+  const notes = useNotes()
+  const music = useMusic()
+  const t = useT()
+  const todayMin = Math.round(todaySeconds(focus.history) / 60)
+  const streak = calcStreak(focus.history)
+  const items = [
+    {
+      icon: Timer,
+      label: t('hero.statusFocus'),
+      value: `${todayMin}m`,
+      hint: `${focus.goalMinutes}m`,
+    },
+    { icon: Flame, label: t('hero.statusStreak'), value: `${streak}d` },
+    { icon: StickyNote, label: t('hero.statusNotes'), value: String(notes.notes.length) },
+    {
+      icon: Music2,
+      label: t('hero.statusPlaying'),
+      value: music.currentTrack?.title ?? t('hero.nonePlaying'),
+      playing: music.playing,
+    },
+  ]
+  return (
+    <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+      {items.map(({ icon: Icon, label, value, hint, playing }) => (
+        <div
+          key={label}
+          className="glass flex min-w-0 items-center gap-3 rounded-xl border border-white/8 px-3.5 py-3"
+        >
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 accent-text">
+            <Icon size={14} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="mono-label text-[9px]">{label}</div>
+            <div className="mt-0.5 flex items-center gap-1.5 truncate font-mono text-sm text-[var(--text-primary)]">
+              {playing && <span className="chip-dot shrink-0" />}
+              <span className="truncate">{value}</span>
+              {hint && <span className="shrink-0 text-[var(--text-muted)]">/ {hint}</span>}
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** 开始 25 分钟专注（独立成子组件，避免 Hero 订阅 Focus 更新） */
+function HeroQuickFocus() {
+  const focus = useFocus()
+  const t = useT()
+  return (
+    <button
+      className="btn"
+      onClick={() => {
+        focus.startWithMinutes(25)
+        document.getElementById('focus')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }}
+      data-cursor="hover"
+    >
+      <Timer size={14} /> {t('hero.quickFocus')}
+    </button>
+  )
+}
+
+/** 200ms 时钟独立成子组件，避免整棵 Hero 子树高频重渲染 */
+function HeroClock() {
+  const time = useTime()
+  const timeStr = `${pad2(time.hours)}:${pad2(time.minutes)}:${pad2(time.seconds)}`
+  return <>{timeStr} · LOCAL</>
 }

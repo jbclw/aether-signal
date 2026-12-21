@@ -4,6 +4,14 @@ import {
   Play,
   Repeat,
   Repeat1,
+  Shuffle,
+  ListPlus,
+  ListMusic,
+  Timer,
+  FlipVertical2,
+  Radar,
+  Sparkles,
+  Grid3x3,
   SkipBack,
   SkipForward,
   Music2,
@@ -19,36 +27,71 @@ import {
   FolderOpen,
   FilePlus,
   Trash2,
+  SlidersHorizontal,
+  Star,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMusic, type VizMode } from '../store/music'
 import { useSound } from '../store/sound'
 import { useT } from '../store/i18n'
+import { useDialogA11y } from '../hooks/useDialogA11y'
 import { cn, formatDuration } from '../lib/utils'
+import { findLrcIndex, type LrcLine } from '../lib/lrc'
 import MusicVisualizer from './MusicVisualizer'
+import MusicTools from './MusicTools'
 
 const VIZ_MODES: { mode: VizMode; key: string; icon: typeof AudioLines }[] = [
   { mode: 'bars', key: 'music.vizBars', icon: AudioLines },
   { mode: 'wave', key: 'music.vizWave', icon: Activity },
   { mode: 'circular', key: 'music.vizCircular', icon: Circle },
+  { mode: 'mirror', key: 'music.vizMirror', icon: FlipVertical2 },
+  { mode: 'rings', key: 'music.vizRings', icon: Radar },
+  { mode: 'aurora', key: 'music.vizAurora', icon: Sparkles },
+  { mode: 'dots', key: 'music.vizDots', icon: Grid3x3 },
 ]
 
 export default function MusicDeck() {
   const music = useMusic()
   const sound = useSound()
   const t = useT()
+  const dialogRef = useDialogA11y(music.deckOpen, () => music.setDeckOpen(false))
   const [refreshing, setRefreshing] = useState(false)
+  const [queueOpen, setQueueOpen] = useState(false)
+  const [toolsOpen, setToolsOpen] = useState(false)
+  const swipeRef = useRef<{ y: number; active: boolean } | null>(null)
   // 拖动进度条时的本地值，避免受控组件与 audio timeupdate 冲突
   const [dragTime, setDragTime] = useState<number | null>(null)
+  const dragTimeRef = useRef<number | null>(null)
+  const setDragValue = (v: number | null) => {
+    dragTimeRef.current = v
+    setDragTime(v)
+  }
+  const commitSeek = () => {
+    const v = dragTimeRef.current
+    if (v === null) return
+    dragTimeRef.current = null
+    setDragTime(null)
+    music.seek(v)
+  }
+  useEffect(() => {
+    dragTimeRef.current = null
+    setDragTime(null)
+  }, [music.currentTrackId])
+  const visibleTracks = music.onlyFavorites
+    ? music.tracks.filter((t) => music.favorites.includes(t.id))
+    : music.tracks
 
   // === 可拖动 + 贴边按钮 ===
   // pos = null：未拖动过，用默认右中位置；否则用 left/top 绝对定位
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
+  const posRef = useRef(pos)
   const [side, setSide] = useState<'left' | 'right'>('right')
   const [dragging, setDragging] = useState(false)
+  const btnRef = useRef<HTMLButtonElement>(null)
   const dragRef = useRef<{
     startX: number; startY: number  // 指针起点
     btnX: number; btnY: number      // 按钮左上角起点
+    btnW: number; btnH: number      // 按钮实测尺寸
     moved: boolean
   } | null>(null)
   // 标记本次交互是否产生过拖动，click 事件在 pointerup 之后触发，需单独保留
@@ -70,9 +113,9 @@ export default function MusicDeck() {
     }
   }, [])
 
-  // 按钮 触摸尺寸（用于边界约束 + 贴边计算）
-  const BTN_W = 40
-  const BTN_H = 88
+  // 按钮实测尺寸（用于边界约束 + 贴边计算）
+  const FALLBACK_W = 40
+  const FALLBACK_H = 88
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (music.deckOpen) return
@@ -82,6 +125,8 @@ export default function MusicDeck() {
       startY: e.clientY,
       btnX: rect.left,
       btnY: rect.top,
+      btnW: rect.width || FALLBACK_W,
+      btnH: rect.height || FALLBACK_H,
       moved: false,
     }
     setDragging(false)
@@ -102,8 +147,8 @@ export default function MusicDeck() {
     }
     const vw = window.innerWidth
     const vh = window.innerHeight
-    const x = Math.max(0, Math.min(vw - BTN_W, d.btnX + dx))
-    const y = Math.max(0, Math.min(vh - BTN_H, d.btnY + dy))
+    const x = Math.max(0, Math.min(vw - d.btnW, d.btnX + dx))
+    const y = Math.max(0, Math.min(vh - d.btnH, d.btnY + dy))
     setPos({ x, y })
   }
 
@@ -114,24 +159,65 @@ export default function MusicDeck() {
     if (!d || !d.moved) return // 未移动 → 视为点击，交给 onClick 处理
     // 贴边：取按钮中心点，吸附到最近的左/右边
     const vw = window.innerWidth
+    const vh = window.innerHeight
     setPos((p) => {
       if (!p) return p
-      const centerX = p.x + BTN_W / 2
+      const centerX = p.x + d.btnW / 2
       const snapLeft = centerX < vw / 2
-      const newX = snapLeft ? 0 : vw - BTN_W
+      const newX = snapLeft ? 0 : Math.max(0, vw - d.btnW)
+      const newY = Math.max(0, Math.min(vh - d.btnH, p.y))
       const newSide = snapLeft ? 'left' : 'right'
       setSide(newSide)
       try {
         localStorage.setItem(
           'aether.music.btn.pos',
-          JSON.stringify({ x: newX, y: p.y, side: newSide }),
+          JSON.stringify({ x: newX, y: newY, side: newSide }),
         )
       } catch {
         /* ignore */
       }
-      return { x: newX, y: p.y }
+      return { x: newX, y: newY }
     })
   }
+
+  // 保持 posRef 最新，供窗口尺寸变化时读取（避免拖动过程中反复重绑监听）
+  useEffect(() => {
+    posRef.current = pos
+  }, [pos])
+
+  // 窗口尺寸 / 方向变化后，把已保存的位置重新钳制在视口内
+  useEffect(() => {
+    const clampPos = () => {
+      const p = posRef.current
+      if (!p) return
+      const el = btnRef.current
+      const w = el?.offsetWidth || FALLBACK_W
+      const h = el?.offsetHeight || FALLBACK_H
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      const x = Math.max(0, Math.min(vw - w, p.x))
+      const y = Math.max(0, Math.min(vh - h, p.y))
+      const nextSide = x + w / 2 < vw / 2 ? 'left' : 'right'
+      if (x === p.x && y === p.y && nextSide === side) return
+      setPos({ x, y })
+      setSide(nextSide)
+      try {
+        localStorage.setItem(
+          'aether.music.btn.pos',
+          JSON.stringify({ x, y, side: nextSide }),
+        )
+      } catch {
+        /* ignore */
+      }
+    }
+    clampPos()
+    window.addEventListener('resize', clampPos)
+    window.addEventListener('orientationchange', clampPos)
+    return () => {
+      window.removeEventListener('resize', clampPos)
+      window.removeEventListener('orientationchange', clampPos)
+    }
+  }, [side, pos === null])
 
   // 拖动时禁用 click（防止拖动结束误触打开浮层）
   const onClick = () => {
@@ -140,6 +226,31 @@ export default function MusicDeck() {
       return
     }
     music.toggleDeck()
+  }
+
+  // 手机端：在浮层头部向下滑动关闭（桌面上不启用）
+  const onHeaderPointerDown = (e: React.PointerEvent) => {
+    // 避免在按钮上触发下滑手势时抢占点击
+    if ((e.target as HTMLElement).closest('button')) return
+    if (window.matchMedia('(max-width: 767px)').matches && e.pointerType !== 'mouse') {
+      swipeRef.current = { y: e.clientY, active: true }
+      try {
+        ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+  const onHeaderPointerMove = (e: React.PointerEvent) => {
+    const s = swipeRef.current
+    if (!s?.active) return
+    if (e.clientY - s.y > 80) {
+      s.active = false
+      music.setDeckOpen(false)
+    }
+  }
+  const onHeaderPointerUp = () => {
+    swipeRef.current = null
   }
 
   const muted = !sound.enabled
@@ -188,6 +299,7 @@ export default function MusicDeck() {
     <>
       {/* 侧边触发按钮（可拖动 + 自动贴边） */}
       <button
+        ref={btnRef}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -257,6 +369,11 @@ export default function MusicDeck() {
               className="fixed inset-0 z-[170] bg-black/40 backdrop-blur-sm md:hidden"
             />
             <motion.aside
+              ref={dialogRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label={t('music.label')}
+              tabIndex={-1}
               initial={{ x: '100%' }}
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
@@ -277,8 +394,17 @@ export default function MusicDeck() {
                 <div className="absolute inset-0 bg-[var(--ink-950)]/55" />
               </div>
 
-              {/* 头部 */}
-              <div className="relative flex items-center justify-between border-b border-white/8 px-5 py-4">
+              {/* 头部（手机端可下滑关闭） */}
+              <div
+                className="relative border-b border-white/8 px-5 pb-4"
+                style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))' }}
+                onPointerDown={onHeaderPointerDown}
+                onPointerMove={onHeaderPointerMove}
+                onPointerUp={onHeaderPointerUp}
+                onPointerCancel={onHeaderPointerUp}
+              >
+                <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/20 md:hidden" aria-hidden />
+                <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Disc3 size={15} className={cn(music.playing && 'accent-text animate-spinSlow')} />
                   <span className="mono-label">MUSIC · {t('music.label')}</span>
@@ -330,6 +456,7 @@ export default function MusicDeck() {
                     </button>
                   )}
                   <button
+                    data-autofocus
                     onClick={() => music.setDeckOpen(false)}
                     className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 text-[var(--text-secondary)] transition hover:border-[var(--accent-line)] hover:accent-text"
                     data-cursor="hover"
@@ -337,6 +464,7 @@ export default function MusicDeck() {
                   >
                     <X size={14} />
                   </button>
+                </div>
                 </div>
               </div>
               {/* 隐藏的文件选择 input */}
@@ -361,7 +489,10 @@ export default function MusicDeck() {
               />
 
               {/* 主体 */}
-              <div className="relative flex-1 overflow-y-auto no-scrollbar">
+              <div
+                className="relative flex-1 overflow-y-auto no-scrollbar"
+                style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+              >
                 {muted ? (
                   <MutedHint t={t} />
                 ) : music.loading ? (
@@ -453,18 +584,15 @@ export default function MusicDeck() {
                         max={music.duration || 0}
                         step={0.1}
                         value={displayTime}
-                        onChange={(e) => setDragTime(parseFloat(e.target.value))}
-                        onPointerUp={() => {
-                          if (dragTime !== null) {
-                            music.seek(dragTime)
-                            setDragTime(null)
-                          }
-                        }}
-                        onPointerCancel={() => setDragTime(null)}
+                        onChange={(e) => setDragValue(parseFloat(e.target.value))}
+                        onPointerUp={commitSeek}
+                        onPointerCancel={() => setDragValue(null)}
+                        onKeyUp={commitSeek}
+                        onBlur={commitSeek}
                         style={progStyle}
                         className="aether-range w-full"
                         data-cursor="hover"
-                        aria-label={t('music.nowPlaying')}
+                        aria-label={t('music.seek')}
                       />
                       <div className="mt-1 flex justify-between font-mono text-[11px] text-[var(--text-muted)]">
                         <span>{formatDuration(displayTime)}</span>
@@ -474,7 +602,7 @@ export default function MusicDeck() {
 
                     {/* 控制行 */}
                     <div className="flex items-center justify-between gap-4 px-5 pt-3">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5">
                         <CtrlButton onClick={music.prev} aria-label={t('music.prev')}>
                           <SkipBack size={15} />
                         </CtrlButton>
@@ -494,13 +622,41 @@ export default function MusicDeck() {
                         </CtrlButton>
                         <CtrlButton
                           onClick={() => {
-                            music.toggleLoop()
+                            music.toggleShuffle()
                             sound.play('toggle')
                           }}
-                          active={music.loop}
-                          aria-label={t('music.loop')}
+                          active={music.shuffle}
+                          aria-label={t('music.shuffle')}
+                          title={t('music.shuffle')}
                         >
-                          {music.loop ? <Repeat1 size={14} /> : <Repeat size={14} />}
+                          <Shuffle size={14} />
+                        </CtrlButton>
+                        <CtrlButton
+                          onClick={() => {
+                            music.cycleRepeat()
+                            sound.play('toggle')
+                          }}
+                          active={music.repeat !== 'off'}
+                          aria-label={t('music.repeat')}
+                          title={music.repeat === 'one' ? t('music.repeatOne') : music.repeat === 'all' ? t('music.repeatAll') : t('music.repeatOff')}
+                        >
+                          {music.repeat === 'one' ? <Repeat1 size={14} /> : <Repeat size={14} />}
+                        </CtrlButton>
+                        <CtrlButton
+                          onClick={() => setQueueOpen((v) => !v)}
+                          active={queueOpen}
+                          aria-label={t('music.queue')}
+                          title={t('music.queue')}
+                        >
+                          <ListMusic size={14} />
+                        </CtrlButton>
+                        <CtrlButton
+                          onClick={() => setToolsOpen((v) => !v)}
+                          active={toolsOpen}
+                          aria-label={t('music.tools')}
+                          title={t('music.tools')}
+                        >
+                          <SlidersHorizontal size={14} />
                         </CtrlButton>
                       </div>
                     </div>
@@ -523,6 +679,36 @@ export default function MusicDeck() {
                       <span className="mono-label w-8 text-right accent-text">{volPct}%</span>
                     </div>
 
+                    {/* 睡眠定时器 */}
+                    <div className="px-5 pt-4">
+                      <div className="mono-label mb-2 flex items-center justify-between">
+                        <span className="flex items-center gap-1.5">
+                          <Timer size={11} /> {t('music.sleepTimer')}
+                        </span>
+                        {music.sleepRemaining !== null && (
+                          <span className="accent-text">{formatDuration(music.sleepRemaining)}</span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[null, 15, 30, 45, 60].map((min) => (
+                          <button
+                            key={String(min)}
+                            onClick={() => {
+                              music.setSleepTimer(min)
+                              sound.play('toggle')
+                            }}
+                            className="min-h-[36px] rounded-lg border border-white/10 px-3 font-mono text-[11px] text-[var(--text-secondary)] transition hover:border-[var(--accent-line)] hover:accent-text"
+                            data-cursor="hover"
+                          >
+                            {min === null ? t('music.sleepOff') : `${min}m`}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {toolsOpen && <MusicTools />}
+                    {queueOpen && <QueuePanel />}
+
                     {/* HERO FX：控制 Hero 背景音频驱动效果（仅播放时生效） */}
                     <div className="px-5 pt-5">
                       <div className="mono-label mb-2 flex items-center justify-between">
@@ -532,11 +718,11 @@ export default function MusicDeck() {
                       <div className="flex flex-col gap-2">
                         <label className="flex items-center justify-between rounded-lg border border-white/8 bg-white/[0.02] px-3 py-2">
                           <span className="text-xs text-[var(--text-secondary)]">{t('music.heroViz')}</span>
-                          <FxBadge on={music.heroViz} onClick={music.toggleHeroViz} />
+                          <FxBadge on={music.heroViz} onClick={music.toggleHeroViz} label={t('music.heroViz')} />
                         </label>
                         <label className="flex items-center justify-between rounded-lg border border-white/8 bg-white/[0.02] px-3 py-2">
                           <span className="text-xs text-[var(--text-secondary)]">{t('music.heroGlow')}</span>
-                          <FxBadge on={music.heroGlow} onClick={music.toggleHeroGlow} />
+                          <FxBadge on={music.heroGlow} onClick={music.toggleHeroGlow} label={t('music.heroGlow')} />
                         </label>
                       </div>
                     </div>
@@ -546,70 +732,145 @@ export default function MusicDeck() {
 
                     {/* 曲目列表 */}
                     <div className="px-5 pb-6 pt-6">
-                      <div className="mono-label mb-3 flex items-center justify-between">
+                      <div className="mono-label mb-3 flex items-center justify-between gap-2">
                         <span>{t('music.tracks')}</span>
-                        <span className="accent-text">{music.tracks.length}</span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => {
+                              music.toggleOnlyFavorites()
+                              sound.play('toggle')
+                            }}
+                            className={cn(
+                              'flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] transition',
+                              music.onlyFavorites
+                                ? 'border-[var(--accent-line)] accent-text bg-[var(--accent-soft)]'
+                                : 'border-white/10 text-[var(--text-muted)] hover:border-[var(--accent-line)]',
+                            )}
+                            data-cursor="hover"
+                            aria-pressed={music.onlyFavorites}
+                            title={t('music.onlyFavorites')}
+                          >
+                            <Star size={10} className={cn(music.onlyFavorites && 'fill-current')} />
+                            {t('music.onlyFavorites')}
+                          </button>
+                          <span className="accent-text">{visibleTracks.length}</span>
+                        </div>
                       </div>
                       <div className="flex flex-col gap-1">
-                        {music.tracks.map((track) => {
+                        {visibleTracks.length === 0 && (
+                          <p className="rounded-xl border border-dashed border-white/8 px-3 py-4 text-center text-xs text-[var(--text-muted)]">
+                            {t('music.favoritesEmpty')}
+                          </p>
+                        )}
+                        {visibleTracks.map((track) => {
                           const active = track.id === music.currentTrackId
+                          const favorite = music.favorites.includes(track.id)
                           return (
-                            <button
+                            <div
                               key={track.id}
-                              onClick={() => {
-                                music.selectTrack(track.id)
-                                sound.play('click')
-                              }}
                               className={cn(
-                                'group flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition',
+                                'group flex items-center gap-1 rounded-xl border transition',
                                 active
                                   ? 'border-[var(--accent-line)] bg-[var(--accent-soft)]'
                                   : 'border-transparent hover:bg-white/[0.04]',
                               )}
-                              data-cursor="hover"
                             >
-                              <span
-                                className={cn(
-                                  'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border',
-                                  active
-                                    ? 'border-[var(--accent-line)] accent-text'
-                                    : 'border-white/8 text-[var(--text-muted)] group-hover:text-[var(--text-primary)]',
-                                )}
+                              <button
+                                onClick={() => {
+                                  music.selectTrack(track.id)
+                                  sound.play('click')
+                                }}
+                                className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left"
+                                data-cursor="hover"
                               >
-                                {active && music.playing ? (
-                                  <span className="eq-bars" aria-hidden>
-                                    <span /><span /><span /><span />
-                                  </span>
-                                ) : (
-                                  <Music2 size={13} />
-                                )}
-                              </span>
-                              <div className="min-w-0 flex-1">
-                                <div
+                                <span
                                   className={cn(
-                                    'truncate text-sm font-mono',
-                                    active ? 'accent-text' : 'text-[var(--text-primary)]',
+                                    'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border',
+                                    active
+                                      ? 'border-[var(--accent-line)] accent-text'
+                                      : 'border-white/8 text-[var(--text-muted)] group-hover:text-[var(--text-primary)]',
                                   )}
                                 >
-                                  {track.title}
-                                </div>
-                                <div className="truncate text-[11px] text-[var(--text-muted)]">
-                                  {track.artist ?? (track.metaLoaded ? '—' : t('music.metaLoading'))}
-                                </div>
-                              </div>
-                              {track.hasLrc && (
-                                <span className="mono-label shrink-0 accent-text">LRC</span>
-                              )}
-                              {track.source === 'local' && (
-                                <span className="mono-label shrink-0 rounded border border-[var(--accent-line)] px-1 py-0.5 text-[8px] text-[var(--accent)]">
-                                  {t('music.localBadge')}
+                                  {active && music.playing ? (
+                                    <span className="eq-bars" aria-hidden>
+                                      <span /><span /><span /><span />
+                                    </span>
+                                  ) : (
+                                    <Music2 size={13} />
+                                  )}
                                 </span>
+                                <div className="min-w-0 flex-1">
+                                  <div
+                                    className={cn(
+                                      'truncate text-sm font-mono',
+                                      active ? 'accent-text' : 'text-[var(--text-primary)]',
+                                    )}
+                                  >
+                                    {track.title}
+                                  </div>
+                                  <div className="truncate text-[11px] text-[var(--text-muted)]">
+                                    {track.artist ?? (track.metaLoaded ? '—' : t('music.metaLoading'))}
+                                  </div>
+                                </div>
+                                {track.hasLrc && (
+                                  <span className="mono-label shrink-0 accent-text">LRC</span>
+                                )}
+                                {track.source === 'local' && (
+                                  <span className="mono-label shrink-0 rounded border border-[var(--accent-line)] px-1 py-0.5 text-[8px] text-[var(--accent)]">
+                                    {t('music.localBadge')}
+                                  </span>
+                                )}
+                                <ChevronRight
+                                  size={14}
+                                  className="hidden shrink-0 text-[var(--text-muted)] opacity-0 transition group-hover:opacity-100 md:block"
+                                />
+                              </button>
+                              <button
+                                onClick={() => {
+                                  music.toggleFavorite(track.id)
+                                  sound.play('toggle')
+                                }}
+                                className={cn(
+                                  'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition hover:bg-white/5',
+                                  favorite
+                                    ? 'accent-text'
+                                    : 'text-[var(--text-muted)] hover:text-[var(--accent)]',
+                                )}
+                                data-cursor="hover"
+                                aria-label={favorite ? t('music.unfavorite') : t('music.favorite')}
+                                aria-pressed={favorite}
+                                title={favorite ? t('music.unfavorite') : t('music.favorite')}
+                              >
+                                <Star size={14} className={cn(favorite && 'fill-current')} />
+                              </button>
+                              <button
+                                onClick={() => {
+                                  music.addToQueue(track.id)
+                                  sound.play('toggle')
+                                }}
+                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition hover:bg-white/5 hover:text-[var(--accent)]"
+                                data-cursor="hover"
+                                aria-label={t('music.addQueue')}
+                                title={t('music.addQueue')}
+                              >
+                                <ListPlus size={14} />
+                              </button>
+                              {track.source === 'local' && (
+                                <button
+                                  onClick={() => {
+                                    if (!window.confirm(t('music.deleteLocalConfirm'))) return
+                                    music.removeLocalTrack(track.id)
+                                    sound.play('close')
+                                  }}
+                                  className="mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition hover:bg-white/5 hover:text-[var(--signal-red)]"
+                                  data-cursor="hover"
+                                  aria-label={t('music.deleteLocal')}
+                                  title={t('music.deleteLocal')}
+                                >
+                                  <Trash2 size={13} />
+                                </button>
                               )}
-                              <ChevronRight
-                                size={14}
-                                className="shrink-0 text-[var(--text-muted)] opacity-0 transition group-hover:opacity-100"
-                              />
-                            </button>
+                            </div>
                           )
                         })}
                       </div>
@@ -625,14 +886,111 @@ export default function MusicDeck() {
   )
 }
 
+function QueuePanel() {
+  const music = useMusic()
+  const t = useT()
+  const sound = useSound()
+  return (
+    <div className="px-5 pt-5">
+      <div className="mono-label mb-2 flex items-center justify-between">
+        <span>{t('music.queue')}</span>
+        <span className="accent-text">{music.queue.length}</span>
+      </div>
+      {music.queue.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-white/8 px-3 py-4 text-center text-xs text-[var(--text-muted)]">
+          {t('music.queueEmpty')}
+        </p>
+      ) : (
+        <div className="no-scrollbar flex max-h-56 flex-col gap-1 overflow-y-auto rounded-xl border border-white/8 bg-white/[0.02] p-1.5">
+          {music.queue.map((track, idx) => {
+            const active = track.id === music.currentTrackId
+            return (
+              <div
+                key={track.id}
+                className={cn(
+                  'flex items-center gap-2 rounded-lg px-2 py-1.5',
+                  active ? 'bg-[var(--accent-soft)]' : 'hover:bg-white/[0.04]',
+                )}
+              >
+                <button
+                  onClick={() => {
+                    music.selectTrack(track.id)
+                    sound.play('click')
+                  }}
+                  className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                >
+                  <span className="mono-label w-5 shrink-0">{String(idx + 1).padStart(2, '0')}</span>
+                  <span
+                    className={cn(
+                      'truncate font-mono text-xs',
+                      active ? 'accent-text' : 'text-[var(--text-primary)]',
+                    )}
+                  >
+                    {track.title}
+                  </span>
+                </button>
+                <button
+                  onClick={() => music.removeFromQueue(track.id)}
+                  aria-label={t('music.removeQueue')}
+                  title={t('music.removeQueue')}
+                  className="rounded p-1.5 text-[var(--text-muted)] transition hover:text-[var(--signal-red)]"
+                  data-cursor="hover"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function LyricsPanel() {
   const music = useMusic()
   const t = useT()
   const containerRef = useRef<HTMLDivElement>(null)
   const activeRef = useRef<HTMLDivElement>(null)
+  const [liveTime, setLiveTime] = useState(music.currentTime)
 
-  // 检测是否含翻译行（用于决定是否显示切换按钮）
+  // 检测是否含翻译行 / 逐字时间轴
   const hasTranslation = music.currentLrc.some((l) => l.isTranslation)
+  const hasWords = music.currentLrc.some((l) => !!l.words && l.words.length > 0)
+
+  // 播放且存在逐字歌词时，用 rAF 读取音频实时位置（比 timeupdate 4Hz 更细腻）
+  useEffect(() => {
+    if (!music.playing || !hasWords || !music.hasTimedLrc) return
+    let raf = 0
+    const tick = () => {
+      setLiveTime(music.getPosition())
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [music.playing, hasWords, music.hasTimedLrc, music.getPosition])
+
+  // 暂停 / 拖动 / 切歌时回落到 store 的 currentTime
+  useEffect(() => {
+    setLiveTime(music.currentTime)
+  }, [music.currentTime, music.currentTrackId])
+
+  const timeNow = music.playing && hasWords ? liveTime : music.currentTime
+  const effectiveTime = timeNow - music.lyricOffset
+  const activeIndex = music.hasTimedLrc
+    ? findLrcIndex(music.currentLrc, effectiveTime)
+    : -1
+
+  // 每行结束时间 = 下一行（时间戳更大）的起点，用于最后一个词的填充进度
+  const nextTimes = useMemo(() => {
+    const lines = music.currentLrc
+    return lines.map((line, i) => {
+      for (let j = i + 1; j < lines.length; j++) {
+        if (lines[j].time > line.time) return lines[j].time
+      }
+      return music.duration > line.time ? music.duration : line.time + 1
+    })
+  }, [music.currentLrc, music.duration])
 
   useEffect(() => {
     const c = containerRef.current
@@ -642,7 +1000,7 @@ function LyricsPanel() {
     const aRect = a.getBoundingClientRect()
     const delta = aRect.top - cRect.top - cRect.height / 2 + aRect.height / 2
     c.scrollTo({ top: c.scrollTop + delta, behavior: 'smooth' })
-  }, [music.lrcIndex])
+  }, [activeIndex])
 
   if (!music.hasLrc || music.currentLrc.length === 0) {
     return (
@@ -651,11 +1009,59 @@ function LyricsPanel() {
       </div>
     )
   }
+  const hasTimed = music.hasTimedLrc
+
+  const renderWords = (line: LrcLine, lineEnd: number) => {
+    const words = line.words
+    if (!words) return line.text || '·'
+    return words.map((word, wi) => {
+      const start = Math.max(line.time, word.time)
+      const next = wi < words.length - 1 ? words[wi + 1].time : lineEnd
+      const end = Math.max(start + 0.05, next)
+      const progress = Math.min(1, Math.max(0, (effectiveTime - start) / (end - start)))
+      if (progress <= 0) {
+        return (
+          <span key={wi} className="whitespace-pre-wrap text-[var(--text-muted)]">
+            {word.text}
+          </span>
+        )
+      }
+      if (progress >= 1) {
+        return (
+          <span key={wi} className="whitespace-pre-wrap accent-text">
+            {word.text}
+          </span>
+        )
+      }
+      return (
+        <span
+          key={wi}
+          className="whitespace-pre-wrap"
+          style={{
+            backgroundImage: `linear-gradient(90deg, var(--accent) ${progress * 100}%, var(--text-muted) ${progress * 100}%)`,
+            WebkitBackgroundClip: 'text',
+            backgroundClip: 'text',
+            color: 'transparent',
+            WebkitTextFillColor: 'transparent',
+          }}
+        >
+          {word.text}
+        </span>
+      )
+    })
+  }
 
   return (
     <div className="mx-5 mt-6">
-      <div className="mono-label mb-2 flex items-center justify-between">
-        <span>{t('music.lyrics')}</span>
+      <div className="mono-label mb-2 flex items-center justify-between gap-2">
+        <span className="flex items-center gap-2">
+          {t('music.lyrics')}
+          {hasWords && (
+            <span className="rounded border border-[var(--accent-line)] px-1 py-0.5 text-[9px] accent-text">
+              {t('music.wordLyrics')}
+            </span>
+          )}
+        </span>
         {hasTranslation && (
           <button
             onClick={music.toggleTranslation}
@@ -682,23 +1088,33 @@ function LyricsPanel() {
           {music.currentLrc.map((line, i) => {
             // 隐藏翻译时跳过翻译行
             if (line.isTranslation && !music.showTranslation) return null
-            const active = i === music.lrcIndex
+            const active = hasTimed && i === activeIndex
+            const wordLine = active && !!line.words && line.words.length > 0
             return (
               <div
                 key={`${i}-${line.time}`}
                 ref={active ? activeRef : undefined}
-                onDoubleClick={() => music.seek(line.time)}
+                onDoubleClick={() => {
+                  if (hasTimed) music.seek(Math.max(0, line.time + music.lyricOffset))
+                }}
                 className={cn(
-                  'cursor-pointer select-none rounded px-2 py-1 text-center text-sm leading-relaxed transition-all',
-                  active
-                    ? 'scale-105 font-medium accent-text'
-                    : line.isTranslation
-                      ? 'text-[var(--text-muted)] opacity-70'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]',
+                  'rounded px-2 py-1 text-center text-sm leading-relaxed transition-all',
+                  hasTimed && 'cursor-pointer select-none',
+                  wordLine
+                    ? 'scale-[1.03] font-medium'
+                    : active
+                      ? 'scale-105 font-medium accent-text'
+                      : line.isTranslation
+                        ? 'text-[var(--text-muted)] opacity-70'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]',
                 )}
-                title={`${formatDuration(line.time)} · ${t('music.lyrics')}`}
+                title={
+                  hasTimed
+                    ? `${formatDuration(line.time)} · ${t('music.lyrics')}`
+                    : t('music.lyrics')
+                }
               >
-                {line.text || '·'}
+                {wordLine ? renderWords(line, nextTimes[i]) : line.text || '·'}
               </div>
             )
           })}
@@ -736,7 +1152,7 @@ function CtrlButton({
 }
 
 /** HERO FX 开关：小型拨片式切换 */
-function FxBadge({ on, onClick }: { on: boolean; onClick: () => void }) {
+function FxBadge({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
   return (
     <button
       type="button"
@@ -744,6 +1160,7 @@ function FxBadge({ on, onClick }: { on: boolean; onClick: () => void }) {
       data-cursor="hover"
       role="switch"
       aria-checked={on}
+      aria-label={label}
       className={cn(
         'relative h-5 w-9 rounded-full border transition touch:scale-105',
         on ? 'border-[var(--accent-line)] bg-[var(--accent-soft)]' : 'border-white/10 bg-white/5',

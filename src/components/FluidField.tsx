@@ -1,8 +1,13 @@
 import { useEffect, useRef } from 'react'
+import type { ThemeQuality } from '../lib/theme'
 
 interface FluidFieldProps {
   /** 密度/强度系数 0~1.5，受 Ambient 控制（影响流速与层数） */
   density?: number
+  quality?: ThemeQuality
+  analyser?: AnalyserNode | null
+  playing?: boolean
+  audioReactive?: boolean
   className?: string
 }
 
@@ -32,6 +37,7 @@ uniform float u_intensity;   // 0~1.5
 uniform vec3  u_accent;      // 主题色 RGB 0~1
 uniform vec3  u_accent2;    // 弱化的第二色（用于辅助光）
 uniform float u_quality;     // 1.0 高质量 / 0.5 低质量
+uniform float u_audio;       // 0~1 音频低频能量
 
 // hash & noise
 float hash(vec2 p) {
@@ -91,7 +97,7 @@ void main() {
   float f = fbm(p * scale + r * 1.6 + t * 0.5, oct);
 
   // 亮度曲线：让中间值浮起来，两端压下去
-  float glow = smoothstep(0.45, 0.85, f) * u_intensity;
+  float glow = smoothstep(0.45, 0.85, f) * u_intensity * (1.0 + u_audio * 0.9);
 
   // 主题色高光：取强度最高的位置浮现
   vec3 col = mix(vec3(0.0), u_accent, glow);
@@ -123,9 +129,15 @@ void main() {
  */
 export default function FluidField({
   density = 1,
+  quality = 'high',
+  analyser = null,
+  playing = false,
+  audioReactive = true,
   className,
 }: FluidFieldProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const audioRef = useRef({ analyser, active: false })
+  audioRef.current = { analyser, active: !!audioReactive && !!playing }
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -142,10 +154,20 @@ export default function FluidField({
 
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const isMobile = window.matchMedia('(max-width: 768px)').matches
-    // 低端机质量降级
-    const quality = isMobile ? 0.5 : 1.0
-    // 限制 dpr 上限保护性能
-    const dprCap = isMobile ? 1.0 : 1.5
+    // 画质档位：高/均衡/低，决定着色器 octave 与渲染分辨率
+    const qualityValue = quality === 'high' ? 1.0 : 0.5
+    const dprCap =
+      quality === 'high'
+        ? isMobile
+          ? 1.0
+          : 1.5
+        : quality === 'balanced'
+          ? isMobile
+            ? 0.85
+            : 1.0
+          : isMobile
+            ? 0.6
+            : 0.75
 
     // 编译 shader
     const compile = (type: number, src: string) => {
@@ -195,6 +217,7 @@ export default function FluidField({
     const uAccent = gl.getUniformLocation(prog, 'u_accent')
     const uAccent2 = gl.getUniformLocation(prog, 'u_accent2')
     const uQuality = gl.getUniformLocation(prog, 'u_quality')
+    const uAudio = gl.getUniformLocation(prog, 'u_audio')
 
     // 主题色读取：从 CSS 变量 --accent 解析 hex
     const readAccent = (): [number, number, number] => {
@@ -246,6 +269,9 @@ export default function FluidField({
     let accent = readAccent()
     let accent2 = readAccent2(accent)
     let lastAccentCheck = 0
+    let freqAnalyser: AnalyserNode | null = null
+    let freqBuf: Uint8Array<ArrayBuffer> | null = null
+    let audioEnergy = 0
 
     const render = (now: number) => {
       // 每 250ms 检查一次主题色（避免每帧读取 CSS）
@@ -255,13 +281,35 @@ export default function FluidField({
         lastAccentCheck = now
       }
 
+      let audio = 0
+      const a = audioRef.current
+      if (a.active && a.analyser) {
+        if (freqAnalyser !== a.analyser) {
+          freqAnalyser = a.analyser
+          freqBuf = new Uint8Array(a.analyser.frequencyBinCount)
+        }
+        if (freqBuf) {
+          a.analyser.getByteFrequencyData(freqBuf)
+          const bins = Math.min(16, freqBuf.length)
+          let sum = 0
+          for (let i = 0; i < bins; i++) sum += freqBuf[i]
+          const target = bins > 0 ? sum / bins / 255 : 0
+          audioEnergy += (target - audioEnergy) * 0.15
+          audio = audioEnergy
+        }
+      } else {
+        audioEnergy += (0 - audioEnergy) * 0.1
+        audio = audioEnergy
+      }
+
       gl.uniform2f(uRes, canvas.width, canvas.height)
       gl.uniform1f(uTime, (now - start) / 1000)
       gl.uniform2f(uMouse, mouse.x * (canvas.width / window.innerWidth), mouse.y * (canvas.height / window.innerHeight))
       gl.uniform1f(uIntensity, Math.max(0.1, Math.min(density, 1.5)))
       gl.uniform3f(uAccent, accent[0], accent[1], accent[2])
       gl.uniform3f(uAccent2, accent2[0], accent2[1], accent2[2])
-      gl.uniform1f(uQuality, quality)
+      gl.uniform1f(uQuality, qualityValue)
+      gl.uniform1f(uAudio, Math.min(1, audio))
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
       if (!reduce) raf = requestAnimationFrame(render)
     }
@@ -281,7 +329,7 @@ export default function FluidField({
       gl.deleteShader(fs)
       gl.deleteProgram(prog)
     }
-  }, [density])
+  }, [density, quality])
 
   return (
     <canvas

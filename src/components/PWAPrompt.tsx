@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { Download, RefreshCw, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { useT } from '../store/i18n'
 
@@ -9,19 +9,30 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
 }
 
+const INSTALL_DISMISSED_KEY = 'aether.pwa.install-dismissed'
+
+function readInstallDismissed(): boolean {
+  try {
+    return localStorage.getItem(INSTALL_DISMISSED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+type CardKind = 'refresh' | 'offline' | 'install' | null
+
 /**
  * PWA 提示组件：
  * - 「安装到桌面」按钮，在 beforeinstallprompt 触发后展示
- * - 「新版本可用」刷新条，在 SW 检测到更新时展示
- * 两者都尊重用户选择，可关闭。
+ * - 「新版本可用」刷新条，在 SW 检测到更新时展示（registerType: 'prompt'）
+ * - 离线就绪提示
+ * 三张卡片状态独立，关闭只清除当前卡片；安装条关闭会持久记住。
  */
 export default function PWAPrompt() {
   const t = useT()
   // ===== 安装提示 =====
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null)
-  const [installDismissed, setInstallDismissed] = useState(
-    () => localStorage.getItem('aether.pwa.install-dismissed') === '1',
-  )
+  const [installDismissed, setInstallDismissed] = useState(readInstallDismissed)
 
   useEffect(() => {
     const onPrompt = (e: Event) => {
@@ -34,44 +45,68 @@ export default function PWAPrompt() {
 
   const doInstall = async () => {
     if (!installEvent) return
-    await installEvent.prompt()
-    await installEvent.userChoice
+    const evt = installEvent
+    await evt.prompt()
+    await evt.userChoice
     setInstallEvent(null)
   }
 
   const dismissInstall = () => {
     setInstallDismissed(true)
-    localStorage.setItem('aether.pwa.install-dismissed', '1')
+    try {
+      localStorage.setItem(INSTALL_DISMISSED_KEY, '1')
+    } catch {
+      /* 隐私模式等不可写场景忽略 */
+    }
   }
 
   // ===== 更新提示 =====
+  const updateTimerRef = useRef<number | null>(null)
   const {
     needRefresh: [needRefresh, setNeedRefresh],
-    offlineReady: [offlineReady],
+    offlineReady: [offlineReady, setOfflineReady],
     updateServiceWorker,
   } = useRegisterSW({
-    onRegisteredSW(url, registration) {
+    onRegisteredSW(_url, registration) {
       // 每 30 分钟检查一次更新（生产环境）
-      if (registration) {
-        setInterval(
-          () => registration.update().catch(() => {}),
-          30 * 60 * 1000,
-        )
+      if (!registration) return
+      if (updateTimerRef.current !== null) {
+        window.clearInterval(updateTimerRef.current)
       }
+      updateTimerRef.current = window.setInterval(
+        () => registration.update().catch(() => {}),
+        30 * 60 * 1000,
+      )
     },
   })
 
-  const close = () => {
-    setNeedRefresh(false)
-    setInstallDismissed(true)
-  }
+  useEffect(() => {
+    return () => {
+      if (updateTimerRef.current !== null) {
+        window.clearInterval(updateTimerRef.current)
+        updateTimerRef.current = null
+      }
+    }
+  }, [])
 
-  const showInstall = installEvent && !installDismissed
-  const showCard = showInstall || needRefresh || offlineReady
+  const showInstall = !!installEvent && !installDismissed
+  const kind: CardKind = needRefresh
+    ? 'refresh'
+    : offlineReady
+      ? 'offline'
+      : showInstall
+        ? 'install'
+        : null
+
+  const close = () => {
+    if (kind === 'refresh') setNeedRefresh(false)
+    else if (kind === 'offline') setOfflineReady(false)
+    else if (kind === 'install') dismissInstall()
+  }
 
   return (
     <AnimatePresence>
-      {showCard && (
+      {kind && (
         <motion.div
           initial={{ opacity: 0, y: 24, filter: 'blur(8px)' }}
           animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
@@ -90,32 +125,32 @@ export default function PWAPrompt() {
 
             <div className="flex items-start gap-3 pr-6">
               <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--accent-line)] bg-[var(--accent-soft)] accent-text">
-                {needRefresh ? <RefreshCw size={15} /> : <Download size={15} />}
+                {kind === 'refresh' ? <RefreshCw size={15} /> : <Download size={15} />}
               </span>
               <div className="flex-1">
                 <p className="text-sm font-medium text-[var(--text-primary)]">
-                  {needRefresh
+                  {kind === 'refresh'
                     ? t('pwa.update')
-                    : offlineReady
+                    : kind === 'offline'
                       ? t('pwa.offlineReady')
                       : t('pwa.install')}
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">
-                  {needRefresh
+                  {kind === 'refresh'
                     ? t('pwa.updateDesc')
-                    : offlineReady
+                    : kind === 'offline'
                       ? t('pwa.offlineDesc')
                       : t('pwa.installDesc')}
                 </p>
                 <div className="mt-3 flex gap-2">
-                  {needRefresh ? (
+                  {kind === 'refresh' ? (
                     <button
                       onClick={() => updateServiceWorker(true)}
                       className="btn btn-primary !px-4 !py-2 text-xs"
                     >
                       <RefreshCw size={13} /> {t('pwa.updateBtn')}
                     </button>
-                  ) : showInstall ? (
+                  ) : kind === 'install' ? (
                     <button
                       onClick={doInstall}
                       className="btn btn-primary !px-4 !py-2 text-xs"
@@ -123,10 +158,7 @@ export default function PWAPrompt() {
                       <Download size={13} /> {t('pwa.installBtn')}
                     </button>
                   ) : null}
-                  <button
-                    onClick={close}
-                    className="btn !px-4 !py-2 text-xs"
-                  >
+                  <button onClick={close} className="btn !px-4 !py-2 text-xs">
                     {t('pwa.later')}
                   </button>
                 </div>
