@@ -57,8 +57,17 @@ interface Stored {
 interface NoiseLayer {
   source: AudioBufferSourceNode
   gain: GainNode
-  extras: AudioNode[]
   scale: number
+}
+
+type ActiveNoiseType = Exclude<NoiseType, 'off'>
+
+/** 本地真实录音素材（public/noises），由 Wikimedia Commons 的 CC0 / CC BY / 公有领域素材裁剪循环而来 */
+const NOISE_FILES: Record<ActiveNoiseType, string> = {
+  white: 'noises/white.mp3',
+  pink: 'noises/pink.mp3',
+  brown: 'noises/brown.mp3',
+  rain: 'noises/rain.mp3',
 }
 
 function readStored(): Stored {
@@ -100,43 +109,6 @@ function readStored(): Stored {
   }
 }
 
-function createNoiseBuffer(
-  ctx: AudioContext,
-  type: Exclude<NoiseType, 'off'>,
-): AudioBuffer {
-  const seconds = 4
-  const length = Math.max(1, Math.floor(ctx.sampleRate * seconds))
-  // 双声道：左右声道独立采样，形成更自然的立体声宽度
-  const buffer = ctx.createBuffer(2, length, ctx.sampleRate)
-  for (let channel = 0; channel < 2; channel++) {
-    const data = buffer.getChannelData(channel)
-    if (type === 'white' || type === 'rain') {
-      for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1
-    } else if (type === 'pink') {
-      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0
-      for (let i = 0; i < length; i++) {
-        const white = Math.random() * 2 - 1
-        b0 = 0.99886 * b0 + white * 0.0555179
-        b1 = 0.99332 * b1 + white * 0.0750759
-        b2 = 0.969 * b2 + white * 0.153852
-        b3 = 0.8665 * b3 + white * 0.3104856
-        b4 = 0.55 * b4 + white * 0.5329522
-        b5 = -0.7616 * b5 - white * 0.016898
-        data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11
-        b6 = white * 0.115926
-      }
-    } else {
-      let lastOut = 0
-      for (let i = 0; i < length; i++) {
-        const white = Math.random() * 2 - 1
-        lastOut = (lastOut + 0.02 * white) / 1.02
-        data[i] = lastOut * 3.5
-      }
-    }
-  }
-  return buffer
-}
-
 export function SoundProvider({ children }: { children: ReactNode }) {
   const initial = useMemo(readStored, [])
   const [enabled, setEnabledState] = useState<boolean>(initial.enabled)
@@ -152,6 +124,8 @@ export function SoundProvider({ children }: { children: ReactNode }) {
   noiseVolumeRef.current = noiseVolume
   const noiseMixRef = useRef(noiseMix)
   noiseMixRef.current = noiseMix
+  const bufferCacheRef = useRef<Map<ActiveNoiseType, AudioBuffer>>(new Map())
+  const loadingRef = useRef<Map<ActiveNoiseType, Promise<AudioBuffer | null>>>(new Map())
 
   // 持久化
   useEffect(() => {
@@ -194,8 +168,36 @@ export function SoundProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('visibilitychange', onVis)
   }, [enabled])
 
+  /** 加载本地噪声录音并缓存成 AudioBuffer；同一素材只下载 / 解码一次 */
+  const loadNoiseBuffer = useCallback(
+    (ctx: AudioContext, type: ActiveNoiseType): Promise<AudioBuffer | null> => {
+      const cached = bufferCacheRef.current.get(type)
+      if (cached) return Promise.resolve(cached)
+      const pending = loadingRef.current.get(type)
+      if (pending) return pending
+      const task = (async () => {
+        try {
+          const res = await fetch(`${import.meta.env.BASE_URL}${NOISE_FILES[type]}`)
+          if (!res.ok) throw new Error(`noise ${type}: HTTP ${res.status}`)
+          const data = await res.arrayBuffer()
+          const buffer = await ctx.decodeAudioData(data)
+          bufferCacheRef.current.set(type, buffer)
+          return buffer
+        } catch (err) {
+          console.warn('[aether] 环境噪声素材加载失败：', type, err)
+          return null
+        } finally {
+          loadingRef.current.delete(type)
+        }
+      })()
+      loadingRef.current.set(type, task)
+      return task
+    },
+    [],
+  )
+
   const disconnectLayer = useCallback((layer: NoiseLayer) => {
-    for (const node of [layer.source, layer.gain, ...layer.extras]) {
+    for (const node of [layer.source, layer.gain]) {
       try {
         node.disconnect()
       } catch {
@@ -233,35 +235,22 @@ export function SoundProvider({ children }: { children: ReactNode }) {
     }
   }, [disconnectLayer])
 
-  const makeLayer = useCallback(
-    (ctx: AudioContext, type: Exclude<NoiseType, 'off'>, baseGain: number): NoiseLayer => {
+  const startLayer = useCallback(
+    (ctx: AudioContext, buffer: AudioBuffer, baseGain: number): NoiseLayer => {
       const source = ctx.createBufferSource()
-      source.buffer = createNoiseBuffer(ctx, type)
+      source.buffer = buffer
       source.loop = true
       const gain = ctx.createGain()
-      const scale = type === 'rain' ? 0.25 : 0.35
+      // 素材统一响度归一化到 -22 LUFS，scale=1 即可让四种声音听感一致
+      const scale = 1
       const target = Math.max(0.0001, baseGain * scale)
       const t0 = ctx.currentTime
       gain.gain.setValueAtTime(0.0001, t0)
-      gain.gain.linearRampToValueAtTime(target, t0 + 0.45)
-      let tail: AudioNode = source
-      const extras: AudioNode[] = []
-      if (type === 'rain') {
-        const hp = ctx.createBiquadFilter()
-        hp.type = 'highpass'
-        hp.frequency.value = 900
-        const lp = ctx.createBiquadFilter()
-        lp.type = 'lowpass'
-        lp.frequency.value = 6500
-        source.connect(hp)
-        hp.connect(lp)
-        tail = lp
-        extras.push(hp, lp)
-      }
-      tail.connect(gain)
+      gain.gain.linearRampToValueAtTime(target, t0 + 0.6)
+      source.connect(gain)
       gain.connect(ctx.destination)
       source.start()
-      return { source, gain, extras, scale }
+      return { source, gain, scale }
     },
     [],
   )
@@ -270,43 +259,59 @@ export function SoundProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!enabled || noiseType === 'off') return
     let disposed = false
-    const ensure = () => {
-      if (disposed) return
+    const ensure = async () => {
+      if (disposed || primaryLayerRef.current) return
       const ctx = getCtx()
-      if (!ctx || primaryLayerRef.current) return
-      primaryLayerRef.current = makeLayer(ctx, noiseType, noiseVolumeRef.current)
+      if (!ctx) return
+      const buffer = await loadNoiseBuffer(ctx, noiseType)
+      if (disposed || !buffer || primaryLayerRef.current) return
+      primaryLayerRef.current = startLayer(ctx, buffer, noiseVolumeRef.current)
     }
-    ensure()
-    window.addEventListener('pointerdown', ensure, { passive: true })
+    void ensure()
+    const resume = () => {
+      const ctx = getCtx()
+      if (ctx && ctx.state === 'suspended') void ctx.resume().catch(() => {})
+    }
+    window.addEventListener('pointerdown', resume, { passive: true })
     return () => {
       disposed = true
-      window.removeEventListener('pointerdown', ensure)
+      window.removeEventListener('pointerdown', resume)
       const layer = primaryLayerRef.current
       primaryLayerRef.current = null
       stopLayer(layer)
     }
-  }, [enabled, noiseType, getCtx, makeLayer, stopLayer])
+  }, [enabled, noiseType, getCtx, loadNoiseBuffer, startLayer, stopLayer])
 
   // 副噪声层（与主噪声混合）
   useEffect(() => {
     if (!enabled || noiseTypeB === 'off') return
     let disposed = false
-    const ensure = () => {
-      if (disposed) return
+    const ensure = async () => {
+      if (disposed || secondaryLayerRef.current) return
       const ctx = getCtx()
-      if (!ctx || secondaryLayerRef.current) return
-      secondaryLayerRef.current = makeLayer(ctx, noiseTypeB, noiseVolumeRef.current * noiseMixRef.current)
+      if (!ctx) return
+      const buffer = await loadNoiseBuffer(ctx, noiseTypeB)
+      if (disposed || !buffer || secondaryLayerRef.current) return
+      secondaryLayerRef.current = startLayer(
+        ctx,
+        buffer,
+        noiseVolumeRef.current * noiseMixRef.current,
+      )
     }
-    ensure()
-    window.addEventListener('pointerdown', ensure, { passive: true })
+    void ensure()
+    const resume = () => {
+      const ctx = getCtx()
+      if (ctx && ctx.state === 'suspended') void ctx.resume().catch(() => {})
+    }
+    window.addEventListener('pointerdown', resume, { passive: true })
     return () => {
       disposed = true
-      window.removeEventListener('pointerdown', ensure)
+      window.removeEventListener('pointerdown', resume)
       const layer = secondaryLayerRef.current
       secondaryLayerRef.current = null
       stopLayer(layer)
     }
-  }, [enabled, noiseTypeB, getCtx, makeLayer, stopLayer])
+  }, [enabled, noiseTypeB, getCtx, loadNoiseBuffer, startLayer, stopLayer])
 
   // 噪声音量与双层混合比例实时更新（平滑过渡）
   useEffect(() => {
@@ -328,8 +333,8 @@ export function SoundProvider({ children }: { children: ReactNode }) {
     }
     const primary = primaryLayerRef.current
     const secondary = secondaryLayerRef.current
-    apply(primary, noiseVolume * (primary?.scale ?? 0.35))
-    apply(secondary, noiseVolume * noiseMix * (secondary?.scale ?? 0.35))
+    apply(primary, noiseVolume * (primary?.scale ?? 1))
+    apply(secondary, noiseVolume * noiseMix * (secondary?.scale ?? 1))
   }, [noiseVolume, noiseMix, noiseType, noiseTypeB, enabled])
 
   /** 合成单音：振荡器 + 增益包络 */
@@ -401,9 +406,20 @@ export function SoundProvider({ children }: { children: ReactNode }) {
 
   const toggle = useCallback(() => setEnabled(!enabled), [enabled, setEnabled])
   const setVolume = useCallback((v: number) => setVolumeState(v), [])
-  const setNoiseType = useCallback((t: NoiseType) => setNoiseTypeState(t), [])
+  const resumeAudio = useCallback(() => {
+    if (!enabled) return
+    const ctx = getCtx()
+    if (ctx && ctx.state === 'suspended') void ctx.resume().catch(() => {})
+  }, [enabled, getCtx])
+  const setNoiseType = useCallback((t: NoiseType) => {
+    setNoiseTypeState(t)
+    resumeAudio()
+  }, [resumeAudio])
   const setNoiseVolume = useCallback((v: number) => setNoiseVolumeState(v), [])
-  const setNoiseTypeB = useCallback((t: NoiseType) => setNoiseTypeBState(t), [])
+  const setNoiseTypeB = useCallback((t: NoiseType) => {
+    setNoiseTypeBState(t)
+    resumeAudio()
+  }, [resumeAudio])
   const setNoiseMix = useCallback((v: number) => setNoiseMixState(Math.min(1, Math.max(0, v))), [])
 
   const value: SoundState = {

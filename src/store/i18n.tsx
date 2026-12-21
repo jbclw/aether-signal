@@ -385,7 +385,7 @@ const DICT: Dict = {
 
   // ─── Ambient ───
   'ambient.title': ['环境 · 调谐你的信号台', 'Ambient · Tune your station'],
-  'ambient.desc': ['切换配色、渲染方案、画质与音频律动，合成白噪音/雨声，调整模块布局，备份数据或分享主题 —— 双端偏好自动保存。', 'Tune accent, render mode, quality and audio reactivity, synthesize noise or rain, reorder modules, back up data or share a theme — saved on both phone and desktop.'],
+  'ambient.desc': ['切换配色、渲染方案、画质与音频律动，播放真实自然录音噪声，调整模块布局，备份数据或分享主题 —— 双端偏好自动保存。', 'Tune accent, render mode, quality and audio reactivity, play real ambient recordings, reorder modules, back up data or share a theme — saved on both phone and desktop.'],
   'ambient.accent': ['信号色', 'Accent'],
   'ambient.coverAccent': ['封面取色', 'Cover color'],
   'ambient.coverAccentOn': ['封面取色已启用（Monet/HCT）', 'Cover color active (Monet/HCT)'],
@@ -621,9 +621,9 @@ const DICT: Dict = {
   'ambient.noisePink': ['粉噪声', 'Pink'],
   'ambient.noiseBrown': ['棕噪声', 'Brown'],
   'ambient.noiseRain': ['雨声', 'Rain'],
-  'ambient.noisePlaying': ['发声中的 WebAudio 噪声', 'WebAudio noise active'],
+  'ambient.noisePlaying': ['自然录音正在播放', 'Ambient recording active'],
   'ambient.noiseVolume': ['噪声音量', 'Noise volume'],
-  'ambient.noiseHint': ['纯 WebAudio 合成双声道立体声，无音频文件；支持主 / 副两层噪声混合与淡入淡出，不需要连接网络。', 'Stereo WebAudio synthesis with no audio files; primary and secondary layers mix with smooth fades, no network needed.'],
+  'ambient.noiseHint': ['真实录音循环：白噪声·空调外机、粉噪声·溪流、棕噪声·海浪、雨声·窗边，来自 Wikimedia Commons 的 CC0 / CC BY / 公有领域素材；支持主 / 副两层混合与淡入淡出，离线可用。', 'Real recording loops: white = outdoor AC, pink = brook, brown = ocean waves, rain = rain on a window — Wikimedia Commons CC0 / CC BY / public-domain sources. Primary and secondary layers mix with smooth fades and work offline.'],
   'ambient.noiseSecond': ['第二层噪声', 'Second noise layer'],
   'ambient.noiseMix': ['混合比例', 'Mix'],
   'ambient.noiseMutedHint': ['音效总开关已关闭：开启后才能听到环境噪声。', 'Master sound is off — enable it to hear ambient noise.'],

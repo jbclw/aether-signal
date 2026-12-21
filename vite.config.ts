@@ -81,6 +81,30 @@ export default defineConfig({
             url: './?action=music',
             icons: [{ src: './icon-192.png', sizes: '192x192', type: 'image/png' }],
           },
+          {
+            name: '新建任务',
+            short_name: '任务',
+            url: './?action=new-task',
+            icons: [{ src: './icon-192.png', sizes: '192x192', type: 'image/png' }],
+          },
+          {
+            name: '习惯打卡',
+            short_name: '习惯',
+            url: './?action=orbit',
+            icons: [{ src: './icon-192.png', sizes: '192x192', type: 'image/png' }],
+          },
+          {
+            name: '打开合成声场',
+            short_name: '合成器',
+            url: './?action=synth',
+            icons: [{ src: './icon-192.png', sizes: '192x192', type: 'image/png' }],
+          },
+          {
+            name: '打开光场实验室',
+            short_name: '光场',
+            url: './?action=prism',
+            icons: [{ src: './icon-192.png', sizes: '192x192', type: 'image/png' }],
+          },
         ],
         share_target: {
           action: './',
@@ -95,7 +119,7 @@ export default defineConfig({
         mode: 'development',
         disableDevLogs: true,
         // 预缓存应用 shell + 所有静态资源
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff,woff2}', 'noises/*.mp3'],
         // Google Fonts 跨域资源走缓存优先（兼容旧缓存；字体已改为自托管）
         runtimeCaching: [
           {
