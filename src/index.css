@@ -562,7 +562,6 @@ html[data-vt='palette'] ::view-transition-new(root) {
 
 .glass-spotlight {
   position: relative;
-  overflow: hidden;
 }
 .glass-spotlight::before {
   content: '';

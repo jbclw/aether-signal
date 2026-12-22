@@ -44,6 +44,21 @@ export const BUILTIN_SCENES: BuiltinScene[] = [
     },
   },
   {
+    id: 'aurora',
+    nameKey: 'ambient.sceneAurora',
+    descKey: 'ambient.sceneAuroraDesc',
+    theme: {
+      ...BASE,
+      accent: 'cyan',
+      density: 1.1,
+      showGrid: false,
+      scanline: false,
+      backgroundMode: 'aurora',
+      quality: 'high',
+      audioReactive: true,
+    },
+  },
+  {
     id: 'quiet',
     nameKey: 'ambient.sceneQuiet',
     descKey: 'ambient.sceneQuietDesc',

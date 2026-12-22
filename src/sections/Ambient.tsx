@@ -564,7 +564,7 @@ export default function Ambient() {
                   {t('ambient.soundHint')}
                 </p>
 
-                {/* 环境噪声（WebAudio 合成） */}
+                {/* 环境噪声（真实录音循环） */}
                 <div className="mt-6 border-t border-white/5 pt-6">
                   <div className="mono-label mb-3 flex items-center justify-between">
                     <span>NOISE · {t('ambient.noise')}</span>
@@ -577,6 +577,7 @@ export default function Ambient() {
                       <button
                         key={n.value}
                         onClick={() => {
+                          if (n.value !== 'off' && !sound.enabled) sound.setEnabled(true)
                           sound.setNoiseType(n.value)
                           sound.play('toggle')
                         }}
@@ -618,6 +619,7 @@ export default function Ambient() {
                         <button
                           key={n.value}
                           onClick={() => {
+                            if (n.value !== 'off' && !sound.enabled) sound.setEnabled(true)
                             sound.setNoiseTypeB(n.value)
                             sound.play('toggle')
                           }}

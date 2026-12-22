@@ -331,7 +331,7 @@ export default function Focus() {
                         if (customMin) applyCustom()
                       }}
                       placeholder={t('focus.customHint')}
-                      className="min-h-[44px] w-24 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2 font-mono text-sm text-[var(--text-primary)] outline-none transition placeholder:text-[var(--text-muted)] focus:border-[var(--accent-line)]"
+                      className="min-h-[44px] w-32 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2 font-mono text-sm text-[var(--text-primary)] outline-none transition placeholder:text-[var(--text-muted)] focus:border-[var(--accent-line)]"
                       data-cursor="hover"
                       aria-label={t('focus.custom')}
                     />
