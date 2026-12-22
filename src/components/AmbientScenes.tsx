@@ -85,7 +85,7 @@ export default function AmbientScenes() {
           </button>
         </div>
         {copyStatus && <p className="mt-2 text-xs accent-text">{copyStatus}</p>}
-        <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
           {BUILTIN_SCENES.map((scene) => {
             const active = sceneMatches(scene.theme, current)
             return (

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
-import { MotionConfig } from 'framer-motion'
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'framer-motion'
 import { AmbientProvider, useAmbient } from './store/ambient'
 import { SoundProvider } from './store/sound'
 import { MusicProvider, useMusic } from './store/music'
@@ -106,6 +106,7 @@ function Shell() {
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
+  const reduceMotion = useReducedMotion()
 
   // 封面取色：当前曲目封面变化时提取强调色；无封面/灰阶封面回退预设色
   const currentTrack = music.currentTrack
@@ -201,34 +202,45 @@ function Shell() {
 
   return (
     <div className="relative min-h-screen overflow-x-clip">
-      {/* 背景层：粒子网络 / WebGL 流体光场 可切换，支持音频律动 */}
+      {/* 背景层：粒子网络 / WebGL 流体光场 / 极光幕 可切换，支持音频律动与淡入淡出过渡 */}
       <div className="fixed inset-0 z-0">
-        {backgroundMode === 'fluid' ? (
-          <FluidField
-            density={density}
-            quality={quality}
-            analyser={music.analyser}
-            playing={music.playing}
-            audioReactive={audioReactive}
-          />
-        ) : backgroundMode === 'aurora' ? (
-          <AuroraField
-            density={density}
-            quality={quality}
-            analyser={music.analyser}
-            playing={music.playing}
-            audioReactive={audioReactive}
-          />
-        ) : (
-          <ParticleField
-            density={density}
-            interactive
-            quality={quality}
-            analyser={music.analyser}
-            playing={music.playing}
-            audioReactive={audioReactive}
-          />
-        )}
+        <AnimatePresence initial={false} mode="sync">
+          <motion.div
+            key={backgroundMode}
+            className="absolute inset-0"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reduceMotion ? 0 : 0.55, ease: 'easeInOut' }}
+          >
+            {backgroundMode === 'fluid' ? (
+              <FluidField
+                density={density}
+                quality={quality}
+                analyser={music.analyser}
+                playing={music.playing}
+                audioReactive={audioReactive}
+              />
+            ) : backgroundMode === 'aurora' ? (
+              <AuroraField
+                density={density}
+                quality={quality}
+                analyser={music.analyser}
+                playing={music.playing}
+                audioReactive={audioReactive}
+              />
+            ) : (
+              <ParticleField
+                density={density}
+                interactive
+                quality={quality}
+                analyser={music.analyser}
+                playing={music.playing}
+                audioReactive={audioReactive}
+              />
+            )}
+          </motion.div>
+        </AnimatePresence>
       </div>
 
       {showGrid && (
