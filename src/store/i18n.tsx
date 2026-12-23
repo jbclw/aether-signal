@@ -511,6 +511,7 @@ const DICT: Dict = {
   'nav.about': ['关于', 'About'],
   'nav.cmd': ['命令', 'Cmd'],
   'nav.lang': ['语言', 'Lang'],
+  'nav.skip': ['跳到主要内容', 'Skip to main content'],
   'nav.top': ['顶部', 'Top'],
   'nav.chronos': ['时间', 'Time'],
   'nav.pulse': ['系统', 'System'],

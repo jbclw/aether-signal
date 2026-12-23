@@ -274,11 +274,23 @@ function Shell() {
 
       {/* 前景（手机端底部为快捷栏预留空间） */}
       <div className="relative z-10 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
+        <a
+          href="#main-content"
+          className="skip-link"
+          onClick={(e) => {
+            e.preventDefault()
+            const main = document.getElementById('main-content')
+            main?.scrollIntoView({ block: 'start' })
+            main?.focus({ preventScroll: true })
+          }}
+        >
+          {t('nav.skip')}
+        </a>
         <Nav
           onOpenPalette={() => setPaletteOpen(true)}
           onOpenAbout={() => setAboutOpen(true)}
         />
-        <main>
+        <main id="main-content" tabIndex={-1} className="outline-none">
           <Hero onOpenPalette={() => setPaletteOpen(true)} />
           {layout.visibleOrder.map((id) => {
             const Section = SECTION_COMPONENTS[id]

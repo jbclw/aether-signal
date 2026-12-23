@@ -56,6 +56,7 @@ export default function Nav({
     <>
       {/* 顶部进度条 */}
       <motion.div
+        aria-hidden
         className="fixed left-0 top-0 z-[150] h-px w-full origin-left bg-[var(--accent)]"
         style={{ scaleX: progress, boxShadow: '0 0 8px var(--accent-glow)' }}
       />
@@ -130,8 +131,11 @@ export default function Nav({
             }}
             className="group flex items-center justify-end gap-2"
             data-cursor="hover"
+            aria-label={t(s.labelKey)}
+            aria-current={active === s.id ? 'location' : undefined}
           >
             <span
+              aria-hidden="true"
               className={`mono-label opacity-0 transition group-hover:opacity-100 ${
                 active === s.id ? 'accent-text' : ''
               }`}

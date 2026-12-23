@@ -20,6 +20,7 @@ export default function GlassPanel({
 }: GlassPanelProps) {
   // 指针移动时更新高光位置，让玻璃面板带一点跟随光标的折射光
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch') return
     const el = e.currentTarget
     const rect = el.getBoundingClientRect()
     el.style.setProperty('--spot-x', (e.clientX - rect.left).toFixed(1) + 'px')
