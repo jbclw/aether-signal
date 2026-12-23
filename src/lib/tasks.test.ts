@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isTaskOverdue, moveTask, reorderTask, sanitizeTasks, taskStats, type Task } from './tasks'
+import { isTaskOverdue, moveTask, nextRepeatDue, reorderTask, sanitizeTasks, taskStats, type Task } from './tasks'
 
 function task(id: string, extra: Partial<Task> = {}): Task {
   return {
@@ -34,9 +34,20 @@ describe('tasks helpers', () => {
     expect(isTaskOverdue(list[1], now)).toBe(false)
   })
 
+  it('calculates next repeat dates and advances past overdue dates', () => {
+    const now = new Date(2026, 0, 10)
+    expect(nextRepeatDue({ repeat: 'daily', dueDate: '2026-01-10' }, now)).toBe('2026-01-11')
+    expect(nextRepeatDue({ repeat: 'daily', dueDate: '2026-01-07' }, now)).toBe('2026-01-11')
+    expect(nextRepeatDue({ repeat: 'weekly', dueDate: '2026-01-05' }, now)).toBe('2026-01-12')
+    expect(nextRepeatDue({ repeat: 'weekly', dueDate: '2025-12-29' }, now)).toBe('2026-01-12')
+    expect(nextRepeatDue({ repeat: 'monthly', dueDate: '2026-01-31' }, now)).toBe('2026-02-28')
+    expect(nextRepeatDue({ repeat: 'daily' }, now)).toBe('2026-01-11')
+    expect(nextRepeatDue({ repeat: 'none', dueDate: '2026-01-01' }, now)).toBe('2026-01-01')
+  })
+
   it('sanitizes stored tasks', () => {
     const list = sanitizeTasks([
-      { id: 'x', title: '  Hello ', priority: 'bad', done: true, focusSeconds: -5, dueDate: 'bad' },
+      { id: 'x', title: '  Hello ', priority: 'bad', done: true, focusSeconds: -5, dueDate: 'bad', repeat: 'weekly' },
       { id: 'x', title: 'duplicate' },
       { id: 1, title: 'invalid' },
       null,
@@ -48,6 +59,7 @@ describe('tasks helpers', () => {
       priority: 'medium',
       done: true,
       focusSeconds: 0,
+      repeat: 'weekly',
     })
     expect(list[0].dueDate).toBeUndefined()
     expect(sanitizeTasks('nope')).toEqual([])

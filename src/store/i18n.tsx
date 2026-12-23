@@ -242,7 +242,7 @@ const DICT: Dict = {
 
   // ─── Tasks ───
   'tasks.title': ['任务 · 把注意力落到实处', 'Tasks · Turn attention into action'],
-  'tasks.desc': ['给想做的事排好优先级与截止时间，一键用任务开始专注，完成的每一轮都会累计到任务上。', 'Prioritize what matters with due dates, start a focus session from any task, and accumulate completed focus time on it.'],
+  'tasks.desc': ['给想做的事排好优先级与截止时间，可设置每天 / 每周 / 每月重复；一键用任务开始专注，完成的每一轮都会累计到任务上。', 'Prioritize what matters with due dates and optional daily / weekly / monthly repeats; start a focus session from any task and accumulate completed focus time on it.'],
   'tasks.placeholder': ['添加一个新任务…', 'Add a new task…'],
   'tasks.add': ['添加任务', 'Add'],
   'tasks.priority': ['优先级', 'Priority'],
@@ -250,6 +250,11 @@ const DICT: Dict = {
   'tasks.priorityMedium': ['中', 'Medium'],
   'tasks.priorityHigh': ['高', 'High'],
   'tasks.due': ['截止日期', 'Due date'],
+  'tasks.repeat': ['重复', 'Repeat'],
+  'tasks.repeatNone': ['不重复', 'Once'],
+  'tasks.repeatDaily': ['每天', 'Daily'],
+  'tasks.repeatWeekly': ['每周', 'Weekly'],
+  'tasks.repeatMonthly': ['每月', 'Monthly'],
   'tasks.list': ['任务列表', 'Task list'],
   'tasks.empty': ['还没有任务 — 添加一个开始吧', 'No tasks yet — add one to begin'],
   'tasks.total': ['全部任务', 'All tasks'],

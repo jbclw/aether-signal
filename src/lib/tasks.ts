@@ -3,6 +3,9 @@ import { dateKey } from './focus'
 export type TaskPriority = 'low' | 'medium' | 'high'
 export const TASK_PRIORITIES: TaskPriority[] = ['low', 'medium', 'high']
 
+export type TaskRepeat = 'none' | 'daily' | 'weekly' | 'monthly'
+export const TASK_REPEATS: TaskRepeat[] = ['none', 'daily', 'weekly', 'monthly']
+
 export interface Task {
   id: string
   title: string
@@ -15,6 +18,8 @@ export interface Task {
   completedAt?: number
   /** 已累计专注秒数 */
   focusSeconds: number
+  /** 重复周期；完成时自动生成下一次 */
+  repeat?: TaskRepeat
 }
 
 export interface TaskStats {
@@ -59,6 +64,47 @@ export function reorderTask(tasks: Task[], fromId: string, toId: string): Task[]
   return copy
 }
 
+function formatDateUTC(date: Date): string {
+  const y = date.getUTCFullYear()
+  const m = String(date.getUTCMonth() + 1).padStart(2, '0')
+  const d = String(date.getUTCDate()).padStart(2, '0')
+  return y + '-' + m + '-' + d
+}
+
+function addRepeatStep(date: string, repeat: Exclude<TaskRepeat, 'none'>, months = 1): string {
+  const [y, m, d] = date.split('-').map(Number)
+  if (!y || !m || !d) return date
+  if (repeat === 'monthly') {
+    const total = y * 12 + (m - 1) + months
+    const ny = Math.floor(total / 12)
+    const nm = total - ny * 12
+    const lastDay = new Date(Date.UTC(ny, nm + 1, 0)).getUTCDate()
+    return ny + '-' + String(nm + 1).padStart(2, '0') + '-' + String(Math.min(d, lastDay)).padStart(2, '0')
+  }
+  const days = repeat === 'daily' ? 1 : 7
+  return formatDateUTC(new Date(Date.UTC(y, m - 1, d) + days * 86400000))
+}
+
+/**
+ * 计算循环任务完成后下一次的截止日期。
+ * 以当前截止日期（没有则今天）为基准推进；若推进后仍不晚于今天，则继续推进到未来。
+ */
+export function nextRepeatDue(
+  task: Pick<Task, 'repeat' | 'dueDate'>,
+  now: Date = new Date(),
+): string | undefined {
+  if (!task.repeat || task.repeat === 'none') return task.dueDate
+  const today = dateKey(now)
+  const pattern = /^\d{4}-\d{2}-\d{2}$/
+  let next = addRepeatStep(task.dueDate && pattern.test(task.dueDate) ? task.dueDate : today, task.repeat)
+  let guard = 0
+  while (next <= today && guard < 1000) {
+    next = addRepeatStep(next, task.repeat)
+    guard++
+  }
+  return next
+}
+
 /** 截止日期是否已过期（截止日当天不算过期） */
 export function isTaskOverdue(task: Task, now: Date = new Date()): boolean {
   if (task.done || !task.dueDate) return false
@@ -79,6 +125,10 @@ export function sanitizeTasks(input: unknown): Task[] {
     const priority = TASK_PRIORITIES.includes(t.priority as TaskPriority)
       ? (t.priority as TaskPriority)
       : 'medium'
+    const repeat =
+      TASK_REPEATS.includes(t.repeat as TaskRepeat) && t.repeat !== 'none'
+        ? (t.repeat as TaskRepeat)
+        : undefined
     out.push({
       id: t.id,
       title: t.title.trim(),
@@ -96,6 +146,7 @@ export function sanitizeTasks(input: unknown): Task[] {
         typeof t.focusSeconds === 'number' && Number.isFinite(t.focusSeconds)
           ? Math.max(0, Math.round(t.focusSeconds))
           : 0,
+      repeat,
     })
   }
   return out

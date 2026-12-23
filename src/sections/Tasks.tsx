@@ -9,6 +9,7 @@ import {
   Pencil,
   Play,
   Plus,
+  Repeat,
   Target,
   Trash2,
   X,
@@ -22,12 +23,18 @@ import { useSound } from '../store/sound'
 import { useT } from '../store/i18n'
 import {
   TASK_PRIORITIES,
+  TASK_REPEATS,
   isTaskOverdue,
   taskStats,
   type Task,
   type TaskPriority,
+  type TaskRepeat,
 } from '../lib/tasks'
 import { cn, formatDuration } from '../lib/utils'
+
+function repeatLabelKey(repeat: TaskRepeat): string {
+  return 'tasks.repeat' + repeat[0].toUpperCase() + repeat.slice(1)
+}
 
 const PRIORITY_CLASS: Record<TaskPriority, string> = {
   high: 'border-[var(--signal-red)]/50 text-[var(--signal-red)]',
@@ -43,10 +50,12 @@ export default function Tasks() {
   const [title, setTitle] = useState('')
   const [priority, setPriority] = useState<TaskPriority>('medium')
   const [dueDate, setDueDate] = useState('')
+  const [repeat, setRepeat] = useState<TaskRepeat>('none')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editTitle, setEditTitle] = useState('')
   const [editPriority, setEditPriority] = useState<TaskPriority>('medium')
   const [editDue, setEditDue] = useState('')
+  const [editRepeat, setEditRepeat] = useState<TaskRepeat>('none')
   const [dragId, setDragId] = useState<string | null>(null)
   const titleInputRef = useRef<HTMLInputElement>(null)
 
@@ -64,9 +73,10 @@ export default function Tasks() {
 
   const addTask = () => {
     if (!title.trim()) return
-    tasks.addTask({ title, priority, dueDate: dueDate || undefined })
+    tasks.addTask({ title, priority, dueDate: dueDate || undefined, repeat })
     setTitle('')
     setDueDate('')
+    setRepeat('none')
     setPriority('medium')
     sound.play('click')
   }
@@ -76,6 +86,7 @@ export default function Tasks() {
     setEditTitle(task.title)
     setEditPriority(task.priority)
     setEditDue(task.dueDate ?? '')
+    setEditRepeat(task.repeat ?? 'none')
   }
 
   const saveEdit = (id: string) => {
@@ -84,6 +95,7 @@ export default function Tasks() {
       title: editTitle,
       priority: editPriority,
       dueDate: editDue,
+      repeat: editRepeat,
     })
     setEditingId(null)
     sound.play('success')
@@ -167,6 +179,18 @@ export default function Tasks() {
                   {TASK_PRIORITIES.map((p) => (
                     <option key={p} value={p}>
                       {t(`tasks.priority${p[0].toUpperCase()}${p.slice(1)}`)}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={repeat}
+                  onChange={(e) => setRepeat(e.target.value as TaskRepeat)}
+                  aria-label={t('tasks.repeat')}
+                  className="min-h-[44px] rounded-lg border border-white/10 bg-[var(--ink-900)] px-3 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent-line)]"
+                >
+                  {TASK_REPEATS.map((r) => (
+                    <option key={r} value={r}>
+                      {t(repeatLabelKey(r))}
                     </option>
                   ))}
                 </select>
@@ -271,6 +295,18 @@ export default function Tasks() {
                                 </option>
                               ))}
                             </select>
+                            <select
+                              value={editRepeat}
+                              onChange={(e) => setEditRepeat(e.target.value as TaskRepeat)}
+                              aria-label={t('tasks.repeat')}
+                              className="min-h-[44px] rounded-lg border border-white/10 bg-[var(--ink-900)] px-3 text-xs text-[var(--text-primary)] outline-none"
+                            >
+                              {TASK_REPEATS.map((r) => (
+                                <option key={r} value={r}>
+                                  {t(repeatLabelKey(r))}
+                                </option>
+                              ))}
+                            </select>
                             <input
                               type="date"
                               value={editDue}
@@ -344,6 +380,11 @@ export default function Tasks() {
                                     >
                                       <CalendarDays size={10} /> {task.dueDate}
                                       {overdue && ` · ${t('tasks.overdue')}`}
+                                    </span>
+                                  )}
+                                  {task.repeat && (
+                                    <span className="flex items-center gap-1 font-mono text-[10px] text-[var(--text-muted)]">
+                                      <Repeat size={10} /> {t(repeatLabelKey(task.repeat))}
                                     </span>
                                   )}
                                   <span className="font-mono text-[10px] text-[var(--text-muted)]">
