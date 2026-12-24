@@ -625,3 +625,9 @@ html[data-vt='palette'] ::view-transition-new(root) {
 .skip-link:focus-visible {
   transform: translateY(0);
 }
+
+/* 性能：屏幕外模块跳过布局与绘制（支持的浏览器渐进生效） */
+main > section:not(#hero-anchor) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 1100px;
+}

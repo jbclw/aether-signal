@@ -8,6 +8,16 @@ import { useLayout } from '../store/layout'
 import { SECTION_DEFS } from '../lib/sections'
 import { pad2 } from '../lib/utils'
 
+/** 顶栏时钟单独订阅秒级更新，避免 Nav 每秒重渲染全部导航节点 */
+function NavClock() {
+  const time = useTime(1000)
+  return (
+    <span className="mono-label hidden sm:block">
+      {pad2(time.hours)}:{pad2(time.minutes)}
+    </span>
+  )
+}
+
 export default function Nav({
   onOpenPalette,
   onOpenAbout,
@@ -17,7 +27,6 @@ export default function Nav({
 }) {
   const { scrollYProgress } = useScroll()
   const progress = useSpring(scrollYProgress, { stiffness: 120, damping: 24 })
-  const time = useTime(1000)
   const t = useT()
   const { lang, toggleLang } = useI18n()
   const [active, setActive] = useState('hero-anchor')
@@ -85,9 +94,7 @@ export default function Nav({
         </a>
 
         <div className="flex items-center gap-3 md:gap-5">
-          <span className="mono-label hidden sm:block">
-            {pad2(time.hours)}:{pad2(time.minutes)}
-          </span>
+          <NavClock />
           <button
             onClick={toggleLang}
             className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs transition hover:border-[var(--accent-line)] hover:accent-text"

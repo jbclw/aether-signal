@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { ThemeQuality } from '../lib/theme'
+import { computeParticleLinks } from '../lib/particleGraph'
 
 interface ParticleFieldProps {
   /** 粒子密度系数 0~1.5，受 Ambient 控制 */
@@ -139,6 +140,8 @@ export default function ParticleField({
         energy += (0 - energy) * 0.1
       }
 
+      // 先移动粒子并绘制点 / 鼠标连线；粒子间连线用空间网格计算，避免 O(n²) 距离检查
+      const mouseLinks: number[] = []
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i]
         p.x += p.vx * boost
@@ -159,31 +162,45 @@ export default function ParticleField({
           const dym = p.y - mouse.y
           const dm = Math.hypot(dxm, dym)
           if (dm < 160) {
-            ctx.beginPath()
-            ctx.moveTo(p.x, p.y)
-            ctx.lineTo(mouse.x, mouse.y)
-            ctx.strokeStyle = accent
-            ctx.globalAlpha = (1 - dm / 160) * 0.5
-            ctx.lineWidth = 0.7
-            ctx.stroke()
+            mouseLinks.push(p.x, p.y, mouse.x, mouse.y, 1 - dm / 160)
           }
         }
+      }
+      if (mouseLinks.length > 0) {
+        ctx.strokeStyle = accent
+        ctx.lineWidth = 0.7
+        for (let k = 0; k < mouseLinks.length; k += 5) {
+          ctx.beginPath()
+          ctx.moveTo(mouseLinks[k], mouseLinks[k + 1])
+          ctx.lineTo(mouseLinks[k + 2], mouseLinks[k + 3])
+          ctx.globalAlpha = mouseLinks[k + 4] * 0.5
+          ctx.stroke()
+        }
+      }
 
-        // 粒子间连线
-        for (let j = i + 1; j < particles.length; j++) {
-          const q = particles[j]
-          const dx = p.x - q.x
-          const dy = p.y - q.y
-          const d = Math.hypot(dx, dy)
-          if (d < linkDist) {
-            ctx.beginPath()
-            ctx.moveTo(p.x, p.y)
-            ctx.lineTo(q.x, q.y)
-            ctx.strokeStyle = accent
-            ctx.globalAlpha = (1 - d / linkDist) * (0.16 + energy * 0.25)
-            ctx.lineWidth = 0.6
-            ctx.stroke()
+      // 粒子间连线：空间网格找出连线后按强度分 4 档批量描边
+      const links = computeParticleLinks(particles, linkDist)
+      if (links.length > 0) {
+        const buckets: number[][] = [[], [], [], []]
+        for (const link of links) {
+          const level = Math.min(3, Math.floor(link.strength * 4))
+          const p = particles[link.i]
+          const q = particles[link.j]
+          buckets[level].push(p.x, p.y, q.x, q.y)
+        }
+        ctx.strokeStyle = accent
+        ctx.lineWidth = 0.6
+        const baseAlpha = 0.16 + energy * 0.25
+        for (let level = 0; level < 4; level++) {
+          const arr = buckets[level]
+          if (arr.length === 0) continue
+          ctx.beginPath()
+          for (let k = 0; k < arr.length; k += 4) {
+            ctx.moveTo(arr[k], arr[k + 1])
+            ctx.lineTo(arr[k + 2], arr[k + 3])
           }
+          ctx.globalAlpha = ((level + 1) / 4) * baseAlpha
+          ctx.stroke()
         }
       }
       ctx.globalAlpha = 1

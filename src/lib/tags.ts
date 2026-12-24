@@ -3,7 +3,16 @@
  * 支持封面/标题/艺人/专辑/内嵌歌词（FLAC LYRICS、MP3 USLT 等）
  */
 
-import { parseBlob, parseReadableStream, type IAudioMetadata } from 'music-metadata-browser'
+import type { IAudioMetadata } from 'music-metadata-browser'
+
+type MetadataModule = typeof import('music-metadata-browser')
+let metadataModulePromise: Promise<MetadataModule> | null = null
+
+/** 标签解析库体积较大，按需加载：没有曲目解析需求时不会拖慢首屏 */
+function loadMetadataModule(): Promise<MetadataModule> {
+  metadataModulePromise ??= import('music-metadata-browser')
+  return metadataModulePromise
+}
 
 export interface TrackMeta {
   title?: string
@@ -78,6 +87,7 @@ export async function fetchTrackMeta(
 
   const res = await fetch(fileUrl)
   if (!res.ok) throw new Error(`fetch ${fileUrl} → ${res.status}`)
+  const { parseBlob, parseReadableStream } = await loadMetadataModule()
 
   let meta: IAudioMetadata
   try {
@@ -116,6 +126,7 @@ export async function parseFileMeta(
   const cached = cache.get(cacheKey)
   if (cached) return cached
 
+  const { parseBlob } = await loadMetadataModule()
   const meta = await parseBlob(file)
   const result = toTrackMeta(meta)
   cache.set(cacheKey, result)

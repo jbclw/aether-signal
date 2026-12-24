@@ -79,6 +79,12 @@ export default function MusicDeck() {
     dragTimeRef.current = null
     setDragTime(null)
   }, [music.currentTrackId])
+  useEffect(() => {
+    const onOpen = () => music.setDeckOpen(true)
+    window.addEventListener('aether:open-deck', onOpen)
+    return () => window.removeEventListener('aether:open-deck', onOpen)
+  }, [music.setDeckOpen])
+
   const trackQueryNorm = trackQuery.trim().toLowerCase()
   const baseTracks = music.onlyFavorites
     ? music.tracks.filter((t) => music.favorites.includes(t.id))
