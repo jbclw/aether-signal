@@ -22,6 +22,9 @@ export interface Task {
   repeat?: TaskRepeat
 }
 
+export type TaskFilter = 'all' | 'open' | 'done'
+export const TASK_FILTERS: TaskFilter[] = ['all', 'open', 'done']
+
 export interface TaskStats {
   total: number
   open: number
@@ -39,6 +42,17 @@ export function taskStats(tasks: Task[]): TaskStats {
     focusSeconds += task.focusSeconds
   }
   return { total: tasks.length, open, done, focusSeconds }
+}
+
+/** 按完成状态与关键词筛选任务；关键词匹配标题或备注，忽略大小写 */
+export function filterTasks(tasks: Task[], query: string, filter: TaskFilter = 'all'): Task[] {
+  const q = query.trim().toLowerCase()
+  return tasks.filter((task) => {
+    if (filter === 'open' && task.done) return false
+    if (filter === 'done' && !task.done) return false
+    if (!q) return true
+    return (task.title + ' ' + (task.notes ?? '')).toLowerCase().includes(q)
+  })
 }
 
 /** 在数组中上移/下移一个任务（-1 上移，1 下移）；越界时原样返回 */

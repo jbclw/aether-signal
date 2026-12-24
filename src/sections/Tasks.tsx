@@ -10,6 +10,7 @@ import {
   Play,
   Plus,
   Repeat,
+  Search,
   Target,
   Trash2,
   X,
@@ -22,11 +23,14 @@ import { useFocus } from '../store/focus'
 import { useSound } from '../store/sound'
 import { useT } from '../store/i18n'
 import {
+  TASK_FILTERS,
   TASK_PRIORITIES,
   TASK_REPEATS,
+  filterTasks,
   isTaskOverdue,
   taskStats,
   type Task,
+  type TaskFilter,
   type TaskPriority,
   type TaskRepeat,
 } from '../lib/tasks'
@@ -51,6 +55,8 @@ export default function Tasks() {
   const [priority, setPriority] = useState<TaskPriority>('medium')
   const [dueDate, setDueDate] = useState('')
   const [repeat, setRepeat] = useState<TaskRepeat>('none')
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<TaskFilter>('all')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editTitle, setEditTitle] = useState('')
   const [editPriority, setEditPriority] = useState<TaskPriority>('medium')
@@ -70,6 +76,10 @@ export default function Tasks() {
 
   const stats = taskStats(tasks.tasks)
   const activeTask = tasks.activeTask
+  const queryNorm = query.trim()
+  const visibleTasks = filterTasks(tasks.tasks, query, filter)
+  const isFiltered = filter !== 'all' || queryNorm.length > 0
+  const reorderLocked = isFiltered
 
   const addTask = () => {
     if (!title.trim()) return
@@ -229,21 +239,79 @@ export default function Tasks() {
                   {t('tasks.clearDone')}
                 </button>
               </div>
+              <div className="mt-3 flex flex-col gap-2 md:flex-row md:items-center">
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('tasks.filter')}>
+                  {TASK_FILTERS.map((item) => {
+                    const count =
+                      item === 'all' ? stats.total : item === 'open' ? stats.open : stats.done
+                    const active = filter === item
+                    return (
+                      <button
+                        key={item}
+                        onClick={() => {
+                          setFilter(item)
+                          sound.play('toggle')
+                        }}
+                        aria-pressed={active}
+                        className={cn(
+                          'min-h-[36px] rounded-lg border px-2.5 font-mono text-[11px] transition',
+                          active
+                            ? 'border-[var(--accent-line)] accent-text bg-[var(--accent-soft)]'
+                            : 'border-white/10 text-[var(--text-secondary)] hover:border-[var(--accent-line)]',
+                        )}
+                        data-cursor="hover"
+                      >
+                        {t('tasks.filter' + item[0].toUpperCase() + item.slice(1))}
+                        <span className="ml-1 opacity-60">{count}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+                <div className="flex min-h-[40px] flex-1 items-center gap-2 rounded-lg border border-white/10 bg-white/[0.02] px-3">
+                  <Search size={13} className="shrink-0 text-[var(--text-muted)]" aria-hidden />
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={t('tasks.searchPlaceholder')}
+                    aria-label={t('tasks.searchPlaceholder')}
+                    className="min-h-[40px] min-w-0 flex-1 bg-transparent text-xs text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
+                    data-cursor="hover"
+                  />
+                  {query && (
+                    <button
+                      onClick={() => {
+                        setQuery('')
+                        sound.play('click')
+                      }}
+                      aria-label={t('tasks.clearSearch')}
+                      title={t('tasks.clearSearch')}
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition hover:bg-white/5 hover:text-[var(--text-primary)]"
+                      data-cursor="hover"
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+              </div>
               {tasks.tasks.length === 0 ? (
                 <p className="mt-3 rounded-xl border border-dashed border-white/8 px-4 py-8 text-center text-xs text-[var(--text-muted)]">
                   {t('tasks.empty')}
                 </p>
+              ) : visibleTasks.length === 0 ? (
+                <p className="mt-3 rounded-xl border border-dashed border-white/8 px-4 py-8 text-center text-xs text-[var(--text-muted)]">
+                  {t('tasks.searchEmpty')}
+                </p>
               ) : (
                 <div className="mt-3 flex flex-col gap-2">
-                  {tasks.tasks.map((task, idx) => {
+                  {visibleTasks.map((task, idx) => {
                     const editing = editingId === task.id
                     const overdue = isTaskOverdue(task)
                     return (
                       <div
                         key={task.id}
-                        draggable={!editing}
+                        draggable={!editing && !reorderLocked}
                         onDragStart={(e) => {
-                          if (editing) return
+                          if (editing || reorderLocked) return
                           setDragId(task.id)
                           e.dataTransfer.effectAllowed = 'move'
                           e.dataTransfer.setData('text/plain', task.id)
@@ -392,18 +460,20 @@ export default function Tasks() {
                                   </span>
                                 </div>
                               </div>
-                              <GripVertical
-                                size={15}
-                                className="hidden shrink-0 cursor-grab text-[var(--text-muted)] md:block"
-                                aria-hidden
-                              />
+                              {!reorderLocked && (
+                                <GripVertical
+                                  size={15}
+                                  className="hidden shrink-0 cursor-grab text-[var(--text-muted)] md:block"
+                                  aria-hidden
+                                />
+                              )}
                             </div>
                             <div className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5">
                               <button
                                 onClick={() => tasks.moveTask(task.id, -1)}
-                                disabled={idx === 0}
+                                disabled={idx === 0 || reorderLocked}
                                 aria-label={t('tasks.moveUp')}
-                                title={t('tasks.moveUp')}
+                                title={reorderLocked ? t('tasks.reorderHint') : t('tasks.moveUp')}
                                 className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-[var(--text-muted)] transition hover:border-[var(--accent-line)] disabled:opacity-25"
                                 data-cursor="hover"
                               >
@@ -411,9 +481,9 @@ export default function Tasks() {
                               </button>
                               <button
                                 onClick={() => tasks.moveTask(task.id, 1)}
-                                disabled={idx === tasks.tasks.length - 1}
+                                disabled={idx === visibleTasks.length - 1 || reorderLocked}
                                 aria-label={t('tasks.moveDown')}
-                                title={t('tasks.moveDown')}
+                                title={reorderLocked ? t('tasks.reorderHint') : t('tasks.moveDown')}
                                 className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-[var(--text-muted)] transition hover:border-[var(--accent-line)] disabled:opacity-25"
                                 data-cursor="hover"
                               >

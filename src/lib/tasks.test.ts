@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isTaskOverdue, moveTask, nextRepeatDue, reorderTask, sanitizeTasks, taskStats, type Task } from './tasks'
+import { filterTasks, isTaskOverdue, moveTask, nextRepeatDue, reorderTask, sanitizeTasks, taskStats, type Task } from './tasks'
 
 function task(id: string, extra: Partial<Task> = {}): Task {
   return {
@@ -43,6 +43,21 @@ describe('tasks helpers', () => {
     expect(nextRepeatDue({ repeat: 'monthly', dueDate: '2026-01-31' }, now)).toBe('2026-02-28')
     expect(nextRepeatDue({ repeat: 'daily' }, now)).toBe('2026-01-11')
     expect(nextRepeatDue({ repeat: 'none', dueDate: '2026-01-01' }, now)).toBe('2026-01-01')
+  })
+
+  it('filters tasks by status and keyword', () => {
+    const list = [
+      task('a', { title: 'Write report', notes: 'Q4 numbers' }),
+      task('b', { title: 'Buy milk', done: true }),
+      task('c', { title: 'Read paper' }),
+    ]
+    expect(filterTasks(list, '', 'all').map((t) => t.id)).toEqual(['a', 'b', 'c'])
+    expect(filterTasks(list, '', 'open').map((t) => t.id)).toEqual(['a', 'c'])
+    expect(filterTasks(list, '', 'done').map((t) => t.id)).toEqual(['b'])
+    expect(filterTasks(list, 'report', 'all').map((t) => t.id)).toEqual(['a'])
+    expect(filterTasks(list, 'q4', 'all').map((t) => t.id)).toEqual(['a'])
+    expect(filterTasks(list, 'MILK', 'open').map((t) => t.id)).toEqual([])
+    expect(filterTasks(list, '  ', 'open').map((t) => t.id)).toEqual(['a', 'c'])
   })
 
   it('sanitizes stored tasks', () => {
