@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import GlassPanel from '../components/GlassPanel'
 import SectionHeader from '../components/SectionHeader'
 import ScrollReveal from '../components/ScrollReveal'
-import { useFocus, type FocusMode } from '../store/focus'
+import { useFocus, useFocusTime, type FocusMode } from '../store/focus'
 import { useSound, type NoiseType } from '../store/sound'
 import { useTasks } from '../store/tasks'
 import { useNotes } from '../store/notes'
@@ -25,7 +25,8 @@ const NOISE_QUICK: { type: NoiseType; key: string }[] = [
 
 export default function Focus() {
   const focus = useFocus()
-  const { mode, duration, remaining, running, rounds, history, fullscreen } = focus
+  const { remaining } = useFocusTime()
+  const { mode, duration, running, rounds, history, fullscreen } = focus
   const sound = useSound()
   const tasks = useTasks()
   const notes = useNotes()

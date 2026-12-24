@@ -5,7 +5,7 @@ import { SoundProvider } from './store/sound'
 import { MusicProvider, useMusic } from './store/music'
 import { I18nProvider, useI18n, useT } from './store/i18n'
 import { LayoutProvider, useLayout } from './store/layout'
-import { FocusProvider, useFocus } from './store/focus'
+import { FocusProvider, useFocus, useFocusTime } from './store/focus'
 import { NotesProvider, useNotes } from './store/notes'
 import { TasksProvider } from './store/tasks'
 import { SynthProvider } from './store/synth'
@@ -313,6 +313,7 @@ function CoverAccentSync() {
 /** 桌面端悬浮迷你专注计时器：单独订阅 focus，避免 Shell 每秒重渲染 */
 function FocusDock() {
   const focus = useFocus()
+  const { remaining } = useFocusTime()
   const t = useT()
   if (!focus.running || focus.fullscreen) return null
   return (
@@ -324,7 +325,7 @@ function FocusDock() {
       title={t('focus.title')}
     >
       <span className="chip-dot animate-pulseSoft" />
-      {formatDuration(focus.remaining)}
+      {formatDuration(remaining)}
       <span className="mono-label">
         {focus.mode === 'focus' ? t('focus.modeFocus') : t('focus.modeBreak')}
       </span>

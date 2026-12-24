@@ -32,7 +32,7 @@ import {
   Search,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useMusic, type VizMode } from '../store/music'
+import { useMusic, useMusicTime, type VizMode } from '../store/music'
 import { useSound } from '../store/sound'
 import { useT } from '../store/i18n'
 import { useDialogA11y } from '../hooks/useDialogA11y'
@@ -51,18 +51,11 @@ const VIZ_MODES: { mode: VizMode; key: string; icon: typeof AudioLines }[] = [
   { mode: 'dots', key: 'music.vizDots', icon: Grid3x3 },
 ]
 
-export default function MusicDeck() {
+function PlaybackProgress() {
   const music = useMusic()
-  const sound = useSound()
+  const { currentTime } = useMusicTime()
   const t = useT()
-  const dialogRef = useDialogA11y(music.deckOpen, () => music.setDeckOpen(false))
-  const [refreshing, setRefreshing] = useState(false)
-  const [queueOpen, setQueueOpen] = useState(false)
-  const [toolsOpen, setToolsOpen] = useState(false)
-  const swipeRef = useRef<{ y: number; active: boolean } | null>(null)
-  // 拖动进度条时的本地值，避免受控组件与 audio timeupdate 冲突
   const [dragTime, setDragTime] = useState<number | null>(null)
-  const [trackQuery, setTrackQuery] = useState('')
   const dragTimeRef = useRef<number | null>(null)
   const setDragValue = (v: number | null) => {
     dragTimeRef.current = v
@@ -79,6 +72,52 @@ export default function MusicDeck() {
     dragTimeRef.current = null
     setDragTime(null)
   }, [music.currentTrackId])
+  const displayTime = dragTime ?? currentTime
+  const progress = music.duration > 0 ? displayTime / music.duration : 0
+  const progStyle = { '--val': `${Math.round(progress * 100)}%` } as React.CSSProperties
+  return (
+    <div className="px-5 pt-4">
+      <input
+        type="range"
+        min={0}
+        max={music.duration || 0}
+        step={0.1}
+        value={displayTime}
+        onChange={(e) => setDragValue(parseFloat(e.target.value))}
+        onPointerUp={commitSeek}
+        onPointerCancel={() => setDragValue(null)}
+        onKeyUp={commitSeek}
+        onBlur={commitSeek}
+        style={progStyle}
+        className="aether-range w-full"
+        data-cursor="hover"
+        aria-label={t('music.seek')}
+      />
+      <div className="mt-1 flex justify-between font-mono text-[11px] text-[var(--text-muted)]">
+        <span>{formatDuration(displayTime)}</span>
+        <span>{music.duration > 0 ? formatDuration(music.duration) : '--:--'}</span>
+      </div>
+    </div>
+  )
+}
+
+/** 睡眠定时剩余时间：单独订阅时间 Context，避免整个播放器随秒更新 */
+function SleepRemaining() {
+  const { sleepRemaining } = useMusicTime()
+  if (sleepRemaining === null) return null
+  return <span className="accent-text">{formatDuration(sleepRemaining)}</span>
+}
+
+export default function MusicDeck() {
+  const music = useMusic()
+  const sound = useSound()
+  const t = useT()
+  const dialogRef = useDialogA11y(music.deckOpen, () => music.setDeckOpen(false))
+  const [refreshing, setRefreshing] = useState(false)
+  const [queueOpen, setQueueOpen] = useState(false)
+  const [toolsOpen, setToolsOpen] = useState(false)
+  const swipeRef = useRef<{ y: number; active: boolean } | null>(null)
+  const [trackQuery, setTrackQuery] = useState('')
   useEffect(() => {
     const onOpen = () => music.setDeckOpen(true)
     window.addEventListener('aether:open-deck', onOpen)
@@ -273,12 +312,9 @@ export default function MusicDeck() {
 
   const muted = !sound.enabled
   const volPct = Math.round(music.volume * 100)
-  const displayTime = dragTime ?? music.currentTime
-  const progress = music.duration > 0 ? displayTime / music.duration : 0
   const currentTrack = music.tracks.find((tr) => tr.id === music.currentTrackId) ?? null
 
   const volStyle = { '--val': `${volPct}%` } as React.CSSProperties
-  const progStyle = { '--val': `${Math.round(progress * 100)}%` } as React.CSSProperties
 
   // 本地文件选择 refs
   const folderInputRef = useRef<HTMLInputElement>(null)
@@ -594,29 +630,8 @@ export default function MusicDeck() {
                       )}
                     </div>
 
-                    {/* 进度条 */}
-                    <div className="px-5 pt-4">
-                      <input
-                        type="range"
-                        min={0}
-                        max={music.duration || 0}
-                        step={0.1}
-                        value={displayTime}
-                        onChange={(e) => setDragValue(parseFloat(e.target.value))}
-                        onPointerUp={commitSeek}
-                        onPointerCancel={() => setDragValue(null)}
-                        onKeyUp={commitSeek}
-                        onBlur={commitSeek}
-                        style={progStyle}
-                        className="aether-range w-full"
-                        data-cursor="hover"
-                        aria-label={t('music.seek')}
-                      />
-                      <div className="mt-1 flex justify-between font-mono text-[11px] text-[var(--text-muted)]">
-                        <span>{formatDuration(displayTime)}</span>
-                        <span>{music.duration > 0 ? formatDuration(music.duration) : '--:--'}</span>
-                      </div>
-                    </div>
+                    {/* 进度条：独立订阅高频时间，避免整块播放器重渲染 */}
+                    <PlaybackProgress />
 
                     {/* 控制行 */}
                     <div className="flex items-center justify-between gap-4 px-5 pt-3">
@@ -703,9 +718,7 @@ export default function MusicDeck() {
                         <span className="flex items-center gap-1.5">
                           <Timer size={11} /> {t('music.sleepTimer')}
                         </span>
-                        {music.sleepRemaining !== null && (
-                          <span className="accent-text">{formatDuration(music.sleepRemaining)}</span>
-                        )}
+                        <SleepRemaining />
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {[null, 15, 30, 45, 60].map((min) => (
@@ -997,10 +1010,11 @@ function QueuePanel() {
 
 function LyricsPanel() {
   const music = useMusic()
+  const { currentTime } = useMusicTime()
   const t = useT()
   const containerRef = useRef<HTMLDivElement>(null)
   const activeRef = useRef<HTMLDivElement>(null)
-  const [liveTime, setLiveTime] = useState(music.currentTime)
+  const [liveTime, setLiveTime] = useState(currentTime)
 
   // 检测是否含翻译行 / 逐字时间轴
   const hasTranslation = music.currentLrc.some((l) => l.isTranslation)
@@ -1020,10 +1034,10 @@ function LyricsPanel() {
 
   // 暂停 / 拖动 / 切歌时回落到 store 的 currentTime
   useEffect(() => {
-    setLiveTime(music.currentTime)
-  }, [music.currentTime, music.currentTrackId])
+    setLiveTime(currentTime)
+  }, [currentTime, music.currentTrackId])
 
-  const timeNow = music.playing && hasWords ? liveTime : music.currentTime
+  const timeNow = music.playing && hasWords ? liveTime : currentTime
   const effectiveTime = timeNow - music.lyricOffset
   const activeIndex = music.hasTimedLrc
     ? findLrcIndex(music.currentLrc, effectiveTime)

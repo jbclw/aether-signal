@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -17,10 +18,13 @@ import { dateKey } from '../lib/focus'
 
 export type FocusMode = 'focus' | 'break'
 
+interface FocusTimeState {
+  remaining: number
+}
+
 interface FocusState {
   mode: FocusMode
   duration: number
-  remaining: number
   running: boolean
   rounds: number
   history: Record<string, number>
@@ -48,6 +52,7 @@ interface FocusState {
 }
 
 const Ctx = createContext<FocusState | null>(null)
+const TimeCtx = createContext<FocusTimeState | null>(null)
 
 interface WakeLockSentinelLike {
   release: () => Promise<void>
@@ -79,6 +84,8 @@ export function FocusProvider({ children }: { children: ReactNode }) {
   const mode: FocusMode = storedMode === 'break' ? 'break' : 'focus'
   const [duration, setDurationStored] = useLocalStorage<number>('aether.focus.dur', 25 * 60)
   const [remaining, setRemaining] = useState<number>(() => duration)
+  const remainingRef = useRef(remaining)
+  remainingRef.current = remaining
   const [running, setRunning] = useState(false)
   const [rounds, setRounds] = useLocalStorage<number>('aether.focus.rounds', 0)
   const [history, setHistory] = useLocalStorage<Record<string, number>>(
@@ -270,8 +277,8 @@ export function FocusProvider({ children }: { children: ReactNode }) {
 
   const start = useCallback(() => {
     if (running) return
-    begin(remaining > 0 ? remaining : duration)
-  }, [running, remaining, duration, begin])
+    begin(remainingRef.current > 0 ? remainingRef.current : duration)
+  }, [running, duration, begin])
 
   const pause = useCallback(() => {
     if (!running) return
@@ -350,36 +357,73 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     begin(secs)
   }, [mode, duration, setStoredMode, setDurationStored, begin, clearAutoTimer])
 
-  const value: FocusState = {
-    mode,
-    duration,
-    remaining,
-    running,
-    rounds,
-    history,
-    fullscreen,
-    goalMinutes,
-    setGoalMinutes,
-    autoCycle,
-    toggleAutoCycle,
-    summaryOpen,
-    dismissSummary,
-    startForTask,
-    setMode,
-    setDuration,
-    start,
-    pause,
-    toggle,
-    reset,
-    startWithMinutes,
-    setFullscreen,
-    resetRounds,
-  }
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+  // 主 Context 不包含每秒变化的 remaining，保持引用稳定，避免无关模块每秒重渲染
+  const value = useMemo<FocusState>(
+    () => ({
+      mode,
+      duration,
+      running,
+      rounds,
+      history,
+      fullscreen,
+      goalMinutes,
+      setGoalMinutes,
+      autoCycle,
+      toggleAutoCycle,
+      summaryOpen,
+      dismissSummary,
+      startForTask,
+      setMode,
+      setDuration,
+      start,
+      pause,
+      toggle,
+      reset,
+      startWithMinutes,
+      setFullscreen,
+      resetRounds,
+    }),
+    [
+      mode,
+      duration,
+      running,
+      rounds,
+      history,
+      fullscreen,
+      goalMinutes,
+      setGoalMinutes,
+      autoCycle,
+      toggleAutoCycle,
+      summaryOpen,
+      dismissSummary,
+      startForTask,
+      setMode,
+      setDuration,
+      start,
+      pause,
+      toggle,
+      reset,
+      startWithMinutes,
+      setFullscreen,
+      resetRounds,
+    ],
+  )
+  const timeValue = useMemo<FocusTimeState>(() => ({ remaining }), [remaining])
+  return (
+    <Ctx.Provider value={value}>
+      <TimeCtx.Provider value={timeValue}>{children}</TimeCtx.Provider>
+    </Ctx.Provider>
+  )
 }
 
 export function useFocus(): FocusState {
   const ctx = useContext(Ctx)
   if (!ctx) throw new Error('useFocus must be used within FocusProvider')
+  return ctx
+}
+
+export function useFocusTime(): FocusTimeState {
+  const ctx = useContext(TimeCtx)
+  if (!ctx) throw new Error('useFocusTime must be used within FocusProvider')
   return ctx
 }

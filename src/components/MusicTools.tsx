@@ -1,5 +1,5 @@
 import { RotateCcw } from 'lucide-react'
-import { useMusic } from '../store/music'
+import { useMusic, useMusicTime } from '../store/music'
 import { useSound } from '../store/sound'
 import { useT } from '../store/i18n'
 import { cn, formatDuration } from '../lib/utils'
@@ -15,6 +15,7 @@ const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2]
 /** 音乐高级工具：三频段均衡器、播放速度、A-B 循环、歌词偏移校正 */
 export default function MusicTools() {
   const music = useMusic()
+  const { currentTime } = useMusicTime()
   const sound = useSound()
   const t = useT()
   const fmt = (v: number | null) => (v === null ? '--' : formatDuration(v))
@@ -117,7 +118,7 @@ export default function MusicTools() {
             music.setABLoopPoint('b')
             sound.play('click')
           }}
-          disabled={music.abLoop.a === null || music.currentTime <= music.abLoop.a}
+          disabled={music.abLoop.a === null || currentTime <= music.abLoop.a}
           className={cn(
             'min-h-[34px] flex-1 rounded-lg border font-mono text-[11px] transition disabled:cursor-not-allowed disabled:opacity-35',
             music.abLoop.b !== null

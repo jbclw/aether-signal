@@ -10,7 +10,7 @@ import {
 } from 'react'
 import { useSound } from './sound'
 import { fetchTrackMeta, parseFileMeta, revokeCoverUrl, revokeCoverUrls } from '../lib/tags'
-import { parseLrc, findLrcIndex, type LrcLine, type ParsedLrc } from '../lib/lrc'
+import { parseLrc, type LrcLine, type ParsedLrc } from '../lib/lrc'
 import { files } from 'virtual:music-manifest'
 import { clearLocalTracks, deleteLocalTrack, loadLocalTracks, saveLocalTrack } from '../lib/localLibrary'
 import { isVizMode, type VizMode } from '../lib/visualizers'
@@ -52,9 +52,7 @@ interface MusicState {
   volume: number
   repeat: RepeatMode
   shuffle: boolean
-  currentTime: number
   duration: number
-  lrcIndex: number
   currentLrc: LrcLine[]
   hasLrc: boolean
   hasTimedLrc: boolean
@@ -64,7 +62,6 @@ interface MusicState {
   showTranslation: boolean
   heroViz: boolean
   heroGlow: boolean
-  sleepRemaining: number | null
   /** 读取音频元素的实时播放位置（用于逐字歌词高帧率同步） */
   getPosition: () => number
   /** 三频段均衡器增益（dB，-12..12） */
@@ -112,12 +109,18 @@ interface MusicState {
   setSleepTimer: (minutes: number | null) => void
 }
 
+interface MusicTimeState {
+  currentTime: number
+  sleepRemaining: number | null
+}
+
 function getTrackUrl(track: Track): string {
   if (track.objectUrl) return track.objectUrl
   return `${import.meta.env.BASE_URL}ambient-music/${encodeURIComponent(track.file)}`
 }
 
 const Ctx = createContext<MusicState | null>(null)
+const TimeCtx = createContext<MusicTimeState | null>(null)
 const STORAGE_KEY = 'aether.music.v2'
 const SUPPORTED_EXT = /\.(mp3|flac|wav|ogg|oga|m4a|aac|ape|opus|webm)$/i
 
@@ -260,7 +263,6 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const shuffleRef = useRef(shuffle)
   const [currentTime, setCurrentTime] = useState(0)
   const [duration, setDuration] = useState(0)
-  const [lrcIndex, setLrcIndex] = useState(-1)
   const [deckOpen, setDeckOpen] = useState(false)
   const [vizMode, setVizMode] = useState<VizMode>(initial.vizMode)
   const [eq, setEqState] = useState(initial.eq)
@@ -623,7 +625,6 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         audio.src = url
         audio.playbackRate = playbackRateRef.current
         setCurrentTime(0)
-        setLrcIndex(-1)
         if (currentTrack.duration) setDuration(currentTrack.duration)
         else setDuration(0)
       }
@@ -645,7 +646,6 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       audio.load()
       setCurrentTime(0)
       setDuration(0)
-      setLrcIndex(-1)
     }
   }, [currentTrack, loadTrackMeta, cancelFade])
 
@@ -746,10 +746,6 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         t = loop.a
       }
       setCurrentTime(t)
-      const track = currentTrackRef.current
-      if (track && track.lrcHasTime) {
-        setLrcIndex(findLrcIndex(track.lrcLines, t - lyricOffsetRef.current))
-      }
       updateMediaPosition(audio.duration, t, audio.playbackRate)
     }
     const onDur = () => {
@@ -977,10 +973,6 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     if (!audio) return
     audio.currentTime = time
     setCurrentTime(time)
-    const track = currentTrackRef.current
-    if (track && track.lrcHasTime) {
-      setLrcIndex(findLrcIndex(track.lrcLines, time - lyricOffsetRef.current))
-    }
   }, [])
 
   const getPosition = useCallback(() => audioRef.current?.currentTime ?? 0, [])
@@ -1229,75 +1221,151 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     }
   }, [togglePlay, next, prev, seek])
 
-  const value: MusicState = {
-    tracks,
-    currentTrack,
-    queueIds,
-    queue,
-    loading,
-    error,
-    currentTrackId,
-    playing,
-    volume,
-    repeat,
-    shuffle,
-    currentTime,
-    duration,
-    lrcIndex,
-    currentLrc,
-    hasLrc,
-    hasTimedLrc,
-    analyser,
-    deckOpen,
-    vizMode,
-    showTranslation,
-    heroViz,
-    heroGlow,
-    sleepRemaining,
-    getPosition,
-    eq,
-    setEqBand,
-    resetEq,
-    playbackRate,
-    setPlaybackRate,
-    lyricOffset,
-    setLyricOffset,
-    abLoop,
-    setABLoopPoint,
-    clearABLoop,
-    favorites,
-    toggleFavorite,
-    onlyFavorites,
-    toggleOnlyFavorites,
-    selectTrack,
-    togglePlay,
-    next,
-    prev,
-    setVolume,
-    setRepeat,
-    cycleRepeat,
-    toggleShuffle,
-    seek,
-    refreshTracks,
-    setDeckOpen,
-    toggleDeck,
-    setVizMode,
-    setShowTranslation,
-    toggleTranslation,
-    toggleHeroViz,
-    toggleHeroGlow,
-    addLocalFiles,
-    clearLocal,
-    removeLocalTrack,
-    addToQueue,
-    removeFromQueue,
-    setSleepTimer,
-  }
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+  // 主 Context 不包含每秒 / timeupdate 更新的 currentTime 与 sleepRemaining，
+  // 通过依赖列表缓存引用，让播放进度更新只重渲染真正读取时间的组件。
+  const value = useMemo<MusicState>(
+    () => ({
+      tracks,
+      currentTrack,
+      queueIds,
+      queue,
+      loading,
+      error,
+      currentTrackId,
+      playing,
+      volume,
+      repeat,
+      shuffle,
+      duration,
+      currentLrc,
+      hasLrc,
+      hasTimedLrc,
+      analyser,
+      deckOpen,
+      vizMode,
+      showTranslation,
+      heroViz,
+      heroGlow,
+      getPosition,
+      eq,
+      setEqBand,
+      resetEq,
+      playbackRate,
+      setPlaybackRate,
+      lyricOffset,
+      setLyricOffset,
+      abLoop,
+      setABLoopPoint,
+      clearABLoop,
+      favorites,
+      toggleFavorite,
+      onlyFavorites,
+      toggleOnlyFavorites,
+      selectTrack,
+      togglePlay,
+      next,
+      prev,
+      setVolume,
+      setRepeat,
+      cycleRepeat,
+      toggleShuffle,
+      seek,
+      refreshTracks,
+      setDeckOpen,
+      toggleDeck,
+      setVizMode,
+      setShowTranslation,
+      toggleTranslation,
+      toggleHeroViz,
+      toggleHeroGlow,
+      addLocalFiles,
+      clearLocal,
+      removeLocalTrack,
+      addToQueue,
+      removeFromQueue,
+      setSleepTimer,
+    }),
+    [
+      tracks,
+      currentTrack,
+      queueIds,
+      queue,
+      loading,
+      error,
+      currentTrackId,
+      playing,
+      volume,
+      repeat,
+      shuffle,
+      duration,
+      currentLrc,
+      hasLrc,
+      hasTimedLrc,
+      analyser,
+      deckOpen,
+      vizMode,
+      showTranslation,
+      heroViz,
+      heroGlow,
+      getPosition,
+      eq,
+      setEqBand,
+      resetEq,
+      playbackRate,
+      setPlaybackRate,
+      lyricOffset,
+      setLyricOffset,
+      abLoop,
+      setABLoopPoint,
+      clearABLoop,
+      favorites,
+      toggleFavorite,
+      onlyFavorites,
+      toggleOnlyFavorites,
+      selectTrack,
+      togglePlay,
+      next,
+      prev,
+      setVolume,
+      setRepeat,
+      cycleRepeat,
+      toggleShuffle,
+      seek,
+      refreshTracks,
+      setDeckOpen,
+      toggleDeck,
+      setVizMode,
+      setShowTranslation,
+      toggleTranslation,
+      toggleHeroViz,
+      toggleHeroGlow,
+      addLocalFiles,
+      clearLocal,
+      removeLocalTrack,
+      addToQueue,
+      removeFromQueue,
+      setSleepTimer,
+    ],
+  )
+  const timeValue = useMemo<MusicTimeState>(
+    () => ({ currentTime, sleepRemaining }),
+    [currentTime, sleepRemaining],
+  )
+  return (
+    <Ctx.Provider value={value}>
+      <TimeCtx.Provider value={timeValue}>{children}</TimeCtx.Provider>
+    </Ctx.Provider>
+  )
 }
 
 export function useMusic(): MusicState {
   const ctx = useContext(Ctx)
   if (!ctx) throw new Error('useMusic must be used within MusicProvider')
+  return ctx
+}
+
+export function useMusicTime(): MusicTimeState {
+  const ctx = useContext(TimeCtx)
+  if (!ctx) throw new Error('useMusicTime must be used within MusicProvider')
   return ctx
 }
