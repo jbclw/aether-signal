@@ -20,6 +20,36 @@ export const DEFAULT_PRISM_PARAMS: PrismParams = {
   trails: 0.55,
 }
 
+export interface PrismPreset {
+  id: string
+  nameKey: string
+  params: PrismParams
+}
+
+/** 内置光场预设：给不想逐项调参时的一键起点 */
+export const PRISM_PRESETS: PrismPreset[] = [
+  {
+    id: 'nebula',
+    nameKey: 'prism.presetNebula',
+    params: { mode: 'fluid', count: 110, speed: 0.7, size: 1.5, hue: 270, glow: 0.85, trails: 0.8 },
+  },
+  {
+    id: 'aurora',
+    nameKey: 'prism.presetAurora',
+    params: { mode: 'fluid', count: 130, speed: 0.8, size: 1.2, hue: 160, glow: 0.72, trails: 0.65 },
+  },
+  {
+    id: 'stardust',
+    nameKey: 'prism.presetStardust',
+    params: { mode: 'particles', count: 150, speed: 0.7, size: 0.8, hue: 205, glow: 0.55, trails: 0.35 },
+  },
+  {
+    id: 'ember',
+    nameKey: 'prism.presetEmber',
+    params: { mode: 'particles', count: 95, speed: 1.5, size: 1.4, hue: 24, glow: 0.82, trails: 0.7 },
+  },
+]
+
 function clamp(value: unknown, min: number, max: number, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value)
     ? Math.min(max, Math.max(min, value))

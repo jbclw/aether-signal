@@ -9,6 +9,7 @@ import { useSound } from '../store/sound'
 import { useT } from '../store/i18n'
 import {
   DEFAULT_PRISM_PARAMS,
+  PRISM_PRESETS,
   hslColor,
   randomizePrismParams,
   sanitizePrismParams,
@@ -378,6 +379,35 @@ export default function Prism() {
                         {t(mode === 'particles' ? 'prism.particles' : 'prism.fluid')}
                       </button>
                     ))}
+                  </div>
+                  <div className="mb-3 border-t border-white/5 pt-3">
+                    <div className="mono-label mb-2">PRESETS · {t('prism.presets')}</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {PRISM_PRESETS.map((preset) => {
+                        const active = (Object.keys(preset.params) as (keyof PrismParams)[]).every(
+                          (key) => params[key] === preset.params[key],
+                        )
+                        return (
+                          <button
+                            key={preset.id}
+                            onClick={() => {
+                              setRaw(sanitizePrismParams(preset.params))
+                              sound.play('accent')
+                            }}
+                            aria-pressed={active}
+                            className={cn(
+                              'min-h-[34px] rounded-lg border px-2.5 font-mono text-[11px] transition',
+                              active
+                                ? 'border-[var(--accent-line)] accent-text bg-[var(--accent-soft)]'
+                                : 'border-white/10 text-[var(--text-secondary)] hover:border-[var(--accent-line)]',
+                            )}
+                            data-cursor="hover"
+                          >
+                            {t(preset.nameKey)}
+                          </button>
+                        )
+                      })}
+                    </div>
                   </div>
                   <div className="flex flex-col gap-2.5">
                     <Slider

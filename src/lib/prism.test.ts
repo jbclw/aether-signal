@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_PRISM_PARAMS, hslColor, randomizePrismParams, sanitizePrismParams } from './prism'
+import { DEFAULT_PRISM_PARAMS, PRISM_PRESETS, hslColor, randomizePrismParams, sanitizePrismParams } from './prism'
 
 describe('prism helpers', () => {
   it('sanitizes and clamps params', () => {
@@ -12,6 +12,13 @@ describe('prism helpers', () => {
     expect(p.glow).toBe(1)
     expect(p.trails).toBe(0)
     expect(sanitizePrismParams(null)).toEqual(DEFAULT_PRISM_PARAMS)
+  })
+
+  it('keeps built-in presets valid', () => {
+    expect(new Set(PRISM_PRESETS.map((p) => p.id)).size).toBe(PRISM_PRESETS.length)
+    for (const preset of PRISM_PRESETS) {
+      expect(sanitizePrismParams(preset.params)).toEqual(preset.params)
+    }
   })
 
   it('formats hsl colors and randomizes within limits', () => {
