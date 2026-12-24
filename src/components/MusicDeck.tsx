@@ -29,6 +29,7 @@ import {
   Trash2,
   SlidersHorizontal,
   Star,
+  Search,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMusic, type VizMode } from '../store/music'
@@ -61,6 +62,7 @@ export default function MusicDeck() {
   const swipeRef = useRef<{ y: number; active: boolean } | null>(null)
   // 拖动进度条时的本地值，避免受控组件与 audio timeupdate 冲突
   const [dragTime, setDragTime] = useState<number | null>(null)
+  const [trackQuery, setTrackQuery] = useState('')
   const dragTimeRef = useRef<number | null>(null)
   const setDragValue = (v: number | null) => {
     dragTimeRef.current = v
@@ -77,9 +79,19 @@ export default function MusicDeck() {
     dragTimeRef.current = null
     setDragTime(null)
   }, [music.currentTrackId])
-  const visibleTracks = music.onlyFavorites
+  const trackQueryNorm = trackQuery.trim().toLowerCase()
+  const baseTracks = music.onlyFavorites
     ? music.tracks.filter((t) => music.favorites.includes(t.id))
     : music.tracks
+  const visibleTracks = trackQueryNorm
+    ? baseTracks.filter((track) =>
+        [track.title, track.artist, track.album, track.file]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+          .includes(trackQueryNorm),
+      )
+    : baseTracks
 
   // === 可拖动 + 贴边按钮 ===
   // pos = null：未拖动过，用默认右中位置；否则用 left/top 绝对定位
@@ -756,10 +768,40 @@ export default function MusicDeck() {
                           <span className="accent-text">{visibleTracks.length}</span>
                         </div>
                       </div>
+                      <div className="mb-3 flex items-center gap-2 rounded-xl border border-white/8 bg-white/[0.02] px-3">
+                        <Search size={13} className="shrink-0 text-[var(--text-muted)]" aria-hidden />
+                        <input
+                          value={trackQuery}
+                          onChange={(e) => setTrackQuery(e.target.value)}
+                          placeholder={t('music.searchPlaceholder')}
+                          aria-label={t('music.searchPlaceholder')}
+                          title={t('music.searchHint')}
+                          className="min-h-[40px] min-w-0 flex-1 bg-transparent text-xs text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
+                          data-cursor="hover"
+                        />
+                        {trackQuery && (
+                          <button
+                            onClick={() => {
+                              setTrackQuery('')
+                              sound.play('click')
+                            }}
+                            aria-label={t('music.clearSearch')}
+                            title={t('music.clearSearch')}
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition hover:bg-white/5 hover:text-[var(--text-primary)]"
+                            data-cursor="hover"
+                          >
+                            <X size={12} />
+                          </button>
+                        )}
+                      </div>
                       <div className="flex flex-col gap-1">
                         {visibleTracks.length === 0 && (
                           <p className="rounded-xl border border-dashed border-white/8 px-3 py-4 text-center text-xs text-[var(--text-muted)]">
-                            {t('music.favoritesEmpty')}
+                            {trackQueryNorm
+                              ? t('music.searchEmpty')
+                              : music.onlyFavorites
+                                ? t('music.favoritesEmpty')
+                                : t('music.empty')}
                           </p>
                         )}
                         {visibleTracks.map((track) => {
