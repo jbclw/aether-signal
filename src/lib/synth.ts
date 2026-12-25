@@ -59,6 +59,69 @@ export const DEFAULT_SYNTH_SETTINGS: SynthSettings = {
   focusBackground: false,
 }
 
+export interface SynthPreset {
+  id: string
+  nameKey: string
+  patch: Partial<SynthSettings>
+}
+
+/** 内置音色预设：不动 focusBackground，避免影响用户的专注联动偏好 */
+export const SYNTH_PRESETS: SynthPreset[] = [
+  {
+    id: 'morning',
+    nameKey: 'synth.presetMorning',
+    patch: {
+      rootOffset: 2,
+      scale: 'major',
+      progression: 'pop',
+      tempo: 84,
+      beatsPerBar: 4,
+      padEnabled: true,
+      metronomeEnabled: false,
+      binauralEnabled: false,
+      padVolume: 0.5,
+      metronomeVolume: 0.5,
+      autoProgression: true,
+    },
+  },
+  {
+    id: 'deep-space',
+    nameKey: 'synth.presetDeepSpace',
+    patch: {
+      rootOffset: 9,
+      scale: 'dorian',
+      progression: 'ambient',
+      tempo: 52,
+      beatsPerBar: 4,
+      padEnabled: true,
+      metronomeEnabled: false,
+      binauralEnabled: true,
+      padVolume: 0.55,
+      binauralVolume: 0.45,
+      binauralHz: 8,
+      binauralCarrier: 200,
+      autoProgression: true,
+    },
+  },
+  {
+    id: 'night-drive',
+    nameKey: 'synth.presetNightDrive',
+    patch: {
+      rootOffset: 7,
+      scale: 'minor',
+      progression: 'dream',
+      tempo: 96,
+      beatsPerBar: 4,
+      padEnabled: true,
+      metronomeEnabled: true,
+      binauralEnabled: false,
+      padVolume: 0.46,
+      metronomeVolume: 0.4,
+      autoProgression: true,
+    },
+  },
+]
+
 function clampNum(value: unknown, min: number, max: number, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value)
     ? Math.min(max, Math.max(min, value))

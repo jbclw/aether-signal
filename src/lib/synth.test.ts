@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   BASE_ROOT_MIDI,
+  DEFAULT_SYNTH_SETTINGS,
+  SYNTH_PRESETS,
   chordMidi,
   midiNoteName,
   midiToFreq,
@@ -27,6 +29,17 @@ describe('synth helpers', () => {
   it('converts midi to frequency', () => {
     expect(midiToFreq(69)).toBeCloseTo(440, 5)
     expect(midiToFreq(81)).toBeCloseTo(880, 5)
+  })
+
+  it('keeps built-in presets valid and leaves focus linkage untouched', () => {
+    expect(new Set(SYNTH_PRESETS.map((p) => p.id)).size).toBe(SYNTH_PRESETS.length)
+    for (const preset of SYNTH_PRESETS) {
+      expect('focusBackground' in preset.patch).toBe(false)
+      const merged = sanitizeSynthSettings({ ...DEFAULT_SYNTH_SETTINGS, ...preset.patch })
+      for (const [key, value] of Object.entries(preset.patch)) {
+        expect(merged[key as keyof typeof merged]).toBe(value)
+      }
+    }
   })
 
   it('sanitizes stored synth settings', () => {

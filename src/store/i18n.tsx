@@ -292,6 +292,10 @@ const DICT: Dict = {
   // ─── Synth ───
   'synth.title': ['合成声场', 'Synth'],
   'synth.desc': ['纯 WebAudio 生成和弦 Pad、节拍器与双耳节拍，不依赖任何音频文件。桌面用键盘弹奏，手机用触控垫，可作为专注背景声。', 'Pure WebAudio chord pads, metronome and binaural beats — no audio files. Play with the keyboard on desktop or touch pads on mobile, and use it as focus background sound.'],
+  'synth.presets': ['预设', 'Presets'],
+  'synth.presetMorning': ['晨雾', 'Morning Mist'],
+  'synth.presetDeepSpace': ['深空', 'Deep Space'],
+  'synth.presetNightDrive': ['夜航', 'Night Drive'],
   'synth.start': ['开始演奏', 'Start'],
   'synth.stop': ['停止', 'Stop'],
   'synth.playing': ['发声中的合成器', 'Synth active'],

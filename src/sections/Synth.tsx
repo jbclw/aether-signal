@@ -11,6 +11,7 @@ import {
   PROGRESSIONS,
   ROOT_NOTES,
   SCALE_OPTIONS,
+  SYNTH_PRESETS,
   midiNoteName,
   scaleMidi,
 } from '../lib/synth'
@@ -197,6 +198,38 @@ export default function Synth() {
                   }}
                   label={t('synth.focusBackground')}
                 />
+              </div>
+
+              <div className="mt-5">
+                <div className="mono-label mb-2">PRESETS · {t('synth.presets')}</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {SYNTH_PRESETS.map((preset) => {
+                    const active = Object.entries(preset.patch).every(
+                      ([key, value]) =>
+                        (settings[key as keyof typeof settings] as unknown) === (value as unknown),
+                    )
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          synth.update(preset.patch)
+                          sound.play('accent')
+                        }}
+                        aria-pressed={active}
+                        className={cn(
+                          'min-h-[36px] rounded-lg border px-3 font-mono text-[11px] transition',
+                          active
+                            ? 'border-[var(--accent-line)] accent-text bg-[var(--accent-soft)]'
+                            : 'border-white/10 text-[var(--text-secondary)] hover:border-[var(--accent-line)]',
+                        )}
+                        data-cursor="hover"
+                      >
+                        {t(preset.nameKey)}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
 
               <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
