@@ -1,13 +1,17 @@
 import { motion, useScroll, useTransform } from 'framer-motion'
 import { useRef } from 'react'
-import { ArrowDown, Command, Flame, Music2, StickyNote, Timer } from 'lucide-react'
+import { ArrowDown, Command, Flame, ListTodo, Music2, Orbit as OrbitIcon, StickyNote, Timer } from 'lucide-react'
 import { useTime } from '../hooks/useTime'
 import { useViewTransition } from '../hooks/useViewTransition'
 import { useT } from '../store/i18n'
 import { useFocus } from '../store/focus'
 import { useNotes } from '../store/notes'
 import { useMusic } from '../store/music'
-import { calcStreak, todaySeconds } from '../lib/focus'
+import { useTasks } from '../store/tasks'
+import { useOrbit } from '../store/orbit'
+import { calcStreak, dateKey, todaySeconds } from '../lib/focus'
+import { taskStats } from '../lib/tasks'
+import { isChecked } from '../lib/orbit'
 import { pad2 } from '../lib/utils'
 import HeroVisualizer from '../components/HeroVisualizer'
 import HeroTitleGlow from '../components/HeroTitleGlow'
@@ -165,36 +169,67 @@ export default function Hero({ onOpenPalette }: { onOpenPalette: () => void }) {
   )
 }
 
-/** 今日状态条：专注 / 连续打卡 / 速记 / 正在播放 */
+function goSection(id: string) {
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+/** 今日状态条：专注 / 连续打卡 / 速记 / 播放 / 待办 / 习惯，可点击直达对应模块 */
 function HeroStatus() {
   const focus = useFocus()
   const notes = useNotes()
   const music = useMusic()
+  const tasks = useTasks()
+  const orbit = useOrbit()
   const t = useT()
   const todayMin = Math.round(todaySeconds(focus.history) / 60)
   const streak = calcStreak(focus.history)
+  const taskInfo = taskStats(tasks.tasks)
+  const today = dateKey(new Date())
+  const habitsDone = orbit.habits.filter((h) => isChecked(orbit.checkins, h.id, today)).length
   const items = [
     {
       icon: Timer,
       label: t('hero.statusFocus'),
       value: `${todayMin}m`,
       hint: `${focus.goalMinutes}m`,
+      action: () => goSection('focus'),
     },
-    { icon: Flame, label: t('hero.statusStreak'), value: `${streak}d` },
-    { icon: StickyNote, label: t('hero.statusNotes'), value: String(notes.notes.length) },
+    { icon: Flame, label: t('hero.statusStreak'), value: `${streak}d`, action: () => goSection('focus') },
+    {
+      icon: StickyNote,
+      label: t('hero.statusNotes'),
+      value: String(notes.notes.length),
+      action: () => goSection('notes'),
+    },
     {
       icon: Music2,
       label: t('hero.statusPlaying'),
       value: music.currentTrack?.title ?? t('hero.nonePlaying'),
       playing: music.playing,
+      action: () => window.dispatchEvent(new Event('aether:open-deck')),
+    },
+    {
+      icon: ListTodo,
+      label: t('hero.statusTasks'),
+      value: String(taskInfo.open),
+      action: () => goSection('tasks'),
+    },
+    {
+      icon: OrbitIcon,
+      label: t('hero.statusHabits'),
+      value: `${habitsDone}/${orbit.habits.length}`,
+      action: () => goSection('orbit'),
     },
   ]
   return (
-    <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-      {items.map(({ icon: Icon, label, value, hint, playing }) => (
-        <div
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+      {items.map(({ icon: Icon, label, value, hint, playing, action }) => (
+        <button
           key={label}
-          className="glass flex min-w-0 items-center gap-3 rounded-xl border border-white/8 px-3.5 py-3"
+          type="button"
+          onClick={action}
+          data-cursor="hover"
+          className="glass flex min-w-0 items-center gap-3 rounded-xl border border-white/8 px-3.5 py-3 text-left transition hover:border-[var(--accent-line)] active:scale-[0.99]"
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 accent-text">
             <Icon size={14} />
@@ -207,7 +242,7 @@ function HeroStatus() {
               {hint && <span className="shrink-0 text-[var(--text-muted)]">/ {hint}</span>}
             </div>
           </div>
-        </div>
+        </button>
       ))}
     </div>
   )

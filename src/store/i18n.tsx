@@ -101,6 +101,8 @@ const DICT: Dict = {
   'hero.statusStreak': ['连续打卡', 'Streak'],
   'hero.statusNotes': ['速记', 'Notes'],
   'hero.statusPlaying': ['正在播放', 'Now playing'],
+  'hero.statusTasks': ['待办任务', 'Open tasks'],
+  'hero.statusHabits': ['今日习惯', 'Habits today'],
   'hero.nonePlaying': ['未播放', 'Nothing playing'],
   'hero.greetingNight': ['夜深了，信号还在', 'Late night — signal still on'],
   'hero.greetingMorning': ['早上好，新的一天', 'Good morning — a new day'],
