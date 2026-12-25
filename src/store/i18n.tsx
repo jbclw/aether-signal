@@ -246,6 +246,8 @@ const DICT: Dict = {
   'tasks.title': ['任务 · 把注意力落到实处', 'Tasks · Turn attention into action'],
   'tasks.desc': ['给想做的事排好优先级与截止时间，可设置每天 / 每周 / 每月重复；一键用任务开始专注，完成的每一轮都会累计到任务上。', 'Prioritize what matters with due dates and optional daily / weekly / monthly repeats; start a focus session from any task and accumulate completed focus time on it.'],
   'tasks.placeholder': ['添加一个新任务…', 'Add a new task…'],
+  'tasks.notes': ['任务备注', 'Task notes'],
+  'tasks.notesPlaceholder': ['备注（可选，支持搜索）', 'Notes (optional, searchable)'],
   'tasks.add': ['添加任务', 'Add'],
   'tasks.priority': ['优先级', 'Priority'],
   'tasks.priorityLow': ['低', 'Low'],

@@ -55,6 +55,7 @@ export default function Tasks() {
   const [priority, setPriority] = useState<TaskPriority>('medium')
   const [dueDate, setDueDate] = useState('')
   const [repeat, setRepeat] = useState<TaskRepeat>('none')
+  const [notes, setNotes] = useState('')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<TaskFilter>('all')
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -62,6 +63,7 @@ export default function Tasks() {
   const [editPriority, setEditPriority] = useState<TaskPriority>('medium')
   const [editDue, setEditDue] = useState('')
   const [editRepeat, setEditRepeat] = useState<TaskRepeat>('none')
+  const [editNotes, setEditNotes] = useState('')
   const [dragId, setDragId] = useState<string | null>(null)
   const titleInputRef = useRef<HTMLInputElement>(null)
 
@@ -83,10 +85,11 @@ export default function Tasks() {
 
   const addTask = () => {
     if (!title.trim()) return
-    tasks.addTask({ title, priority, dueDate: dueDate || undefined, repeat })
+    tasks.addTask({ title, priority, dueDate: dueDate || undefined, repeat, notes })
     setTitle('')
     setDueDate('')
     setRepeat('none')
+    setNotes('')
     setPriority('medium')
     sound.play('click')
   }
@@ -97,6 +100,7 @@ export default function Tasks() {
     setEditPriority(task.priority)
     setEditDue(task.dueDate ?? '')
     setEditRepeat(task.repeat ?? 'none')
+    setEditNotes(task.notes ?? '')
   }
 
   const saveEdit = (id: string) => {
@@ -106,6 +110,7 @@ export default function Tasks() {
       priority: editPriority,
       dueDate: editDue,
       repeat: editRepeat,
+      notes: editNotes,
     })
     setEditingId(null)
     sound.play('success')
@@ -167,7 +172,8 @@ export default function Tasks() {
               )}
 
               {/* 新建任务 */}
-              <div className="mt-5 flex flex-col gap-2 rounded-xl border border-white/8 bg-white/[0.02] p-3 md:flex-row md:items-center">
+              <div className="mt-5 flex flex-col gap-2 rounded-xl border border-white/8 bg-white/[0.02] p-3">
+                <div className="flex flex-col gap-2 md:flex-row md:items-center">
                 <input
                   ref={titleInputRef}
                   value={title}
@@ -222,6 +228,15 @@ export default function Tasks() {
                 >
                   <Plus size={15} /> {t('tasks.add')}
                 </button>
+                </div>
+                <input
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder={t('tasks.notesPlaceholder')}
+                  aria-label={t('tasks.notes')}
+                  className="min-h-[40px] w-full rounded-lg border border-white/10 bg-white/[0.02] px-3 text-xs text-[var(--text-primary)] outline-none transition placeholder:text-[var(--text-muted)] focus:border-[var(--accent-line)]"
+                  data-cursor="hover"
+                />
               </div>
 
               {/* 任务列表 */}
@@ -339,7 +354,8 @@ export default function Tasks() {
                         )}
                       >
                         {editing ? (
-                          <div className="flex flex-col gap-2 md:flex-row md:items-center">
+                          <div className="flex flex-col gap-2">
+                            <div className="flex flex-col gap-2 md:flex-row md:items-center">
                             <input
                               value={editTitle}
                               onChange={(e) => setEditTitle(e.target.value)}
@@ -399,6 +415,18 @@ export default function Tasks() {
                                 {t('tasks.cancel')}
                               </button>
                             </div>
+                            </div>
+                            <input
+                              value={editNotes}
+                              onChange={(e) => setEditNotes(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') saveEdit(task.id)
+                                if (e.key === 'Escape') setEditingId(null)
+                              }}
+                              placeholder={t('tasks.notesPlaceholder')}
+                              aria-label={t('tasks.notes')}
+                              className="min-h-[40px] w-full rounded-lg border border-white/10 bg-white/[0.02] px-3 text-xs text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent-line)]"
+                            />
                           </div>
                         ) : (
                           <>
@@ -430,6 +458,11 @@ export default function Tasks() {
                                 >
                                   {task.title}
                                 </div>
+                                {task.notes && (
+                                  <p className="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-[var(--text-muted)]">
+                                    {task.notes}
+                                  </p>
+                                )}
                                 <div className="mt-1.5 flex flex-wrap items-center gap-2">
                                   <span
                                     className={cn(
