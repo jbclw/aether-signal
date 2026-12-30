@@ -21,6 +21,7 @@ import {
   AudioLines,
   Orbit as OrbitIcon,
   Sparkles,
+  LayoutGrid,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ACCENTS, useAmbient, type AccentName } from '../store/ambient'
@@ -231,6 +232,17 @@ export default function CommandPalette({
       { id: 'act-music-next', label: t('cmd.musicNext'), hint: 'PLAY', icon: SkipForward, keywords: 'music next 下一首', run: musicNext },
       { id: 'act-music-prev', label: t('cmd.musicPrev'), hint: 'PLAY', icon: SkipBack, keywords: 'music prev 上一首', run: musicPrev },
       { id: 'act-export', label: t('cmd.exportData'), hint: 'DATA', icon: Download, keywords: 'export backup data json 导出 备份 数据', run: () => { downloadBackup() } },
+      {
+        id: 'act-reset-layout',
+        label: t('cmd.resetLayout'),
+        hint: 'LAYOUT',
+        icon: LayoutGrid,
+        keywords: 'layout reset show all modules 布局 恢复 显示 模块',
+        run: () => {
+          layout.resetLayout()
+          scrollTo('hero-anchor')
+        },
+      },
       {
         id: 'act-synth-toggle',
         label: synth.playing ? t('cmd.synthOff') : t('cmd.synthOn'),

@@ -8,6 +8,72 @@ export interface BackupFile {
   data: Record<string, string>
 }
 
+export type BackupErrorCode =
+  | 'invalid-json'
+  | 'invalid-backup'
+  | 'invalid-app'
+  | 'invalid-data'
+  | 'invalid-entry'
+  | 'quota'
+  | 'write'
+
+/** 备份相关错误：message 直接使用错误码，方便调用方区分 */
+export class BackupError extends Error {
+  code: BackupErrorCode
+  constructor(code: BackupErrorCode) {
+    super(code)
+    this.name = 'BackupError'
+    this.code = code
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+function isStringArray(value: unknown): boolean {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string')
+}
+
+const VALIDATORS: Record<string, (value: unknown) => boolean> = {
+  'aether.notes': (v) =>
+    Array.isArray(v) &&
+    v.every(
+      (n) => isRecord(n) && typeof n.id === 'string' && typeof n.text === 'string' && typeof n.ts === 'number',
+    ),
+  'aether.tasks.v1': (v) =>
+    Array.isArray(v) &&
+    v.every((t) => isRecord(t) && typeof t.id === 'string' && typeof t.title === 'string'),
+  'aether.tasks.active': (v) => v === null || typeof v === 'string',
+  'aether.orbit.v1': (v) => isRecord(v) && Array.isArray(v.habits) && isRecord(v.checkins),
+  'aether.focus.history': (v) => isRecord(v),
+  'aether.ambient.scenes.v1': (v) => Array.isArray(v),
+  'aether.mobilebar.v1': isStringArray,
+  'aether.layout.v1': (v) => isRecord(v) && Array.isArray(v.order) && Array.isArray(v.hidden),
+  'aether.ambient.v1': isRecord,
+  'aether.synth.v1': isRecord,
+  'aether.sound.v1': isRecord,
+  'aether.prism.v1': isRecord,
+  'aether.chronos.zones': isStringArray,
+  'aether.cmd.recent': isStringArray,
+  'aether.cmd.searchHistory': isStringArray,
+  'aether.term.history': isStringArray,
+}
+
+/** 校验单个备份条目：已知 JSON 键必须能解析并符合结构，未知键按原样字符串保留 */
+function validateEntry(key: string, value: string): void {
+  if (!key.startsWith(BACKUP_PREFIX)) throw new BackupError('invalid-entry')
+  const validator = VALIDATORS[key]
+  if (!validator) return
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(value)
+  } catch {
+    throw new BackupError('invalid-data')
+  }
+  if (!validator(parsed)) throw new BackupError('invalid-data')
+}
+
 export function createBackup(): BackupFile {
   const data: Record<string, string> = {}
   for (let i = 0; i < window.localStorage.length; i++) {
@@ -45,25 +111,22 @@ export function downloadBackup(): number {
   return Object.keys(backup.data).length
 }
 
-/** 解析并校验备份文件文本，格式非法时抛出 Error */
+/** 解析并校验备份文件文本，格式非法时抛出 BackupError */
 export function parseBackup(text: string): BackupFile {
   let raw: unknown
   try {
     raw = JSON.parse(text)
   } catch {
-    throw new Error('invalid-json')
+    throw new BackupError('invalid-json')
   }
-  if (!raw || typeof raw !== 'object') throw new Error('invalid-backup')
-  const obj = raw as Record<string, unknown>
-  if (obj.app !== 'aether') throw new Error('invalid-app')
-  if (!obj.data || typeof obj.data !== 'object' || Array.isArray(obj.data)) {
-    throw new Error('invalid-data')
-  }
+  if (!isRecord(raw)) throw new BackupError('invalid-backup')
+  const obj = raw
+  if (obj.app !== 'aether') throw new BackupError('invalid-app')
+  if (!isRecord(obj.data)) throw new BackupError('invalid-data')
   const data: Record<string, string> = {}
-  for (const [key, value] of Object.entries(obj.data as Record<string, unknown>)) {
-    if (!key.startsWith(BACKUP_PREFIX) || typeof value !== 'string') {
-      throw new Error('invalid-entry')
-    }
+  for (const [key, value] of Object.entries(obj.data)) {
+    if (typeof value !== 'string') throw new BackupError('invalid-entry')
+    validateEntry(key, value)
     data[key] = value
   }
   return {
@@ -75,19 +138,39 @@ export function parseBackup(text: string): BackupFile {
   }
 }
 
-/** 先移除现有 aether.* 键，再写入备份数据；返回写入数量 */
-export function applyBackup(file: BackupFile): number {
-  const existing: string[] = []
+function listAetherKeys(): string[] {
+  const keys: string[] = []
   for (let i = 0; i < window.localStorage.length; i++) {
     const key = window.localStorage.key(i)
-    if (key && key.startsWith(BACKUP_PREFIX)) existing.push(key)
+    if (key && key.startsWith(BACKUP_PREFIX)) keys.push(key)
   }
-  for (const key of existing) window.localStorage.removeItem(key)
-  let count = 0
-  for (const [key, value] of Object.entries(file.data)) {
-    if (!key.startsWith(BACKUP_PREFIX)) continue
-    window.localStorage.setItem(key, value)
-    count++
+  return keys
+}
+
+/**
+ * 原子替换所有 aether.* 数据：先快照现有键值，写入失败时完整回滚并抛出
+ * BackupError('quota' | 'write')，保证原数据不会被半途清空。
+ */
+export function applyBackup(file: BackupFile): number {
+  const snapshot = new Map<string, string>()
+  for (const key of listAetherKeys()) {
+    const value = window.localStorage.getItem(key)
+    if (value !== null) snapshot.set(key, value)
   }
-  return count
+  const entries = Object.entries(file.data).filter(([key]) => key.startsWith(BACKUP_PREFIX))
+  try {
+    for (const key of listAetherKeys()) window.localStorage.removeItem(key)
+    for (const [key, value] of entries) window.localStorage.setItem(key, value)
+  } catch (err) {
+    // 回滚：清掉任何已写入的新键，恢复全部旧键
+    try {
+      for (const key of listAetherKeys()) window.localStorage.removeItem(key)
+      for (const [key, value] of snapshot) window.localStorage.setItem(key, value)
+    } catch {
+      /* 回滚也失败时至少保留原错误 */
+    }
+    const name = (err as { name?: string } | null)?.name ?? ''
+    throw new BackupError(name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED' ? 'quota' : 'write')
+  }
+  return entries.length
 }

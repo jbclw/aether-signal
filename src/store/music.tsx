@@ -446,7 +446,15 @@ export function MusicProvider({ children }: { children: ReactNode }) {
           track.file.replace(/\.[^.]+$/, '.lrc'),
         )}`
         const lrcRes = await fetch(lrcUrl)
-        if (lrcRes.ok) externalLrc = await lrcRes.text()
+        if (lrcRes.ok) {
+          const contentType = lrcRes.headers.get('content-type') ?? ''
+          const text = await lrcRes.text()
+          // 静态目录缺少 .lrc 时，开发/预览服务器可能回退返回 index.html（200 text/html），
+          // 必须识别并丢弃，否则网页源码会被当成歌词显示
+          const looksHtml =
+            /text\/html/i.test(contentType) || /^\s*(<!doctype html|<html[\s>])/i.test(text)
+          if (!looksHtml) externalLrc = text
+        }
       } catch {
         /* 无外置歌词 */
       }
@@ -923,6 +931,12 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     if (!Number.isFinite(offset)) return
     setLyricOffsetState(Math.max(-5, Math.min(5, Math.round(offset * 10) / 10)))
   }, [])
+  // 切换曲目时清空 A-B 循环点，避免旧循环范围作用到新曲目
+  useEffect(() => {
+    setAbLoop({ a: null, b: null })
+    abLoopRef.current = { a: null, b: null }
+  }, [currentTrackId])
+
   const setABLoopPoint = useCallback((point: 'a' | 'b') => {
     const audio = audioRef.current
     if (!audio) return

@@ -40,7 +40,7 @@ import ScrollReveal from '../components/ScrollReveal'
 import QrCode from '../components/QrCode'
 import { useDialogA11y } from '../hooks/useDialogA11y'
 import { SECTION_DEFS } from '../lib/sections'
-import { applyBackup, downloadBackup, parseBackup } from '../lib/backup'
+import { BackupError, applyBackup, downloadBackup, parseBackup } from '../lib/backup'
 import { buildThemeUrl, type ThemeQuality } from '../lib/theme'
 import { cn } from '../lib/utils'
 
@@ -133,8 +133,12 @@ export default function Ambient() {
       setDataStatus(`${t('data.imported')} (${count})`)
       sound.play('success')
       window.setTimeout(() => window.location.reload(), 700)
-    } catch {
-      setDataStatus(t('data.importError'))
+    } catch (err) {
+      setDataStatus(
+        err instanceof BackupError && err.code === 'quota'
+          ? t('data.importQuota')
+          : t('data.importError'),
+      )
       sound.play('close')
     }
   }

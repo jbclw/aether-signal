@@ -29,7 +29,11 @@ export function getTimeZones(): string[] {
   try {
     const intl = Intl as typeof Intl & { supportedValuesOf?: (key: string) => string[] }
     const list = intl.supportedValuesOf?.('timeZone')
-    if (Array.isArray(list) && list.length > 0) return list
+    if (Array.isArray(list) && list.length > 0) {
+      // 部分运行环境的时区列表不含 UTC（例如 Node 24 的 Intl），合并默认时区保证可重新添加
+      const merged = Array.from(new Set([...FALLBACK_TIME_ZONES, ...list]))
+      return merged.sort((a, b) => (a === 'UTC' ? -1 : b === 'UTC' ? 1 : a.localeCompare(b)))
+    }
   } catch {
     /* fallback */
   }

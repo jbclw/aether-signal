@@ -30,6 +30,7 @@ export const COMMAND_PINYIN: Record<string, string> = {
   'act-export': 'dc bf sj',
   'act-synth-toggle': 'hcsc hc yyz',
   'act-task-new': 'rw xj rw',
+  'act-reset-layout': 'hf bj hf sd',
   about: 'gy about',
   music: 'yy bfq music',
   help: 'bz kjj help',

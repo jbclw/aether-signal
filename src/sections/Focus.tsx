@@ -10,6 +10,7 @@ import { useTasks } from '../store/tasks'
 import { useNotes } from '../store/notes'
 import { useT } from '../store/i18n'
 import { useDialogA11y } from '../hooks/useDialogA11y'
+import { useTodayKey } from '../hooks/useTodayKey'
 import { formatDuration } from '../lib/utils'
 import { calcStreak, recentDays, todaySeconds } from '../lib/focus'
 import { cn } from '../lib/utils'
@@ -35,7 +36,9 @@ export default function Focus() {
   const [summaryText, setSummaryText] = useState('')
   const overlayRef = useDialogA11y<HTMLDivElement>(fullscreen, () => focus.setFullscreen(false))
   const summaryRef = useDialogA11y<HTMLDivElement>(focus.summaryOpen, () => focus.dismissSummary())
-  const days = useMemo(() => recentDays(84), [])
+  const todayKey = useTodayKey()
+  // 日期变化（跨午夜）时重新生成热力图日期序列
+  const days = useMemo(() => recentDays(84), [todayKey])
   const modeLabel = (m: FocusMode) => (m === 'focus' ? t('focus.modeFocus') : t('focus.modeBreak'))
 
   useEffect(() => {

@@ -9,10 +9,12 @@ describe('time helpers', () => {
     expect(formatStopwatch(-5)).toBe('00:00.00')
   })
 
-  it('offers a non-empty timezone list', () => {
+  it('offers a non-empty timezone list that always includes UTC', () => {
     const list = getTimeZones()
     expect(list.length).toBeGreaterThan(0)
     expect(FALLBACK_TIME_ZONES).toContain('UTC')
+    expect(list).toContain('UTC')
+    expect(new Set(list).size).toBe(list.length)
   })
 
   it('formats a known instant in UTC', () => {

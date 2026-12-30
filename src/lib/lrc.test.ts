@@ -33,6 +33,8 @@ describe('parseLrc', () => {
     expect(parsed.hasTime).toBe(false)
     expect(parsed.lines.map((l) => l.text)).toEqual(['Line one', 'Line two'])
     expect(parsed.lines.every((l) => l.time === 0)).toBe(true)
+    // 纯文本行不能被误判为翻译行，否则关闭翻译后只剩第一行
+    expect(parsed.lines.every((l) => l.isTranslation === false)).toBe(true)
   })
 
   it('ignores plain text when timed lines exist', () => {

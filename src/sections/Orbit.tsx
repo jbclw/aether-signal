@@ -6,7 +6,7 @@ import ScrollReveal from '../components/ScrollReveal'
 import { useOrbit } from '../store/orbit'
 import { useSound } from '../store/sound'
 import { useI18n, useT } from '../store/i18n'
-import { dateKey } from '../lib/focus'
+import { useTodayKey } from '../hooks/useTodayKey'
 import {
   ORBIT_ICONS,
   calcHabitStreak,
@@ -28,9 +28,10 @@ export default function Orbit() {
   const sound = useSound()
   const t = useT()
   const { lang } = useI18n()
-  const today = dateKey(new Date())
-  const days = useMemo(() => heatmapDays(), [])
-  const weekDays = useMemo(() => weekDateKeys(), [])
+  const today = useTodayKey()
+  // 跨午夜后重新计算热力图 / 本周日期序列
+  const days = useMemo(() => heatmapDays(), [today])
+  const weekDays = useMemo(() => weekDateKeys(), [today])
   const [name, setName] = useState('')
   const [icon, setIcon] = useState(ORBIT_ICONS[0])
   const [targetDays, setTargetDays] = useState(3)

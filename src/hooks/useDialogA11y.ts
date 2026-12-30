@@ -2,6 +2,9 @@ import { useEffect, useRef } from 'react'
 
 let scrollLocks = 0
 let prevBodyOverflow = ''
+// 已打开弹层的栈：只有最上层响应 Esc / Tab，避免嵌套弹层一次全部关闭
+const dialogStack: number[] = []
+let nextDialogId = 0
 
 function lockBodyScroll() {
   if (scrollLocks === 0) {
@@ -49,6 +52,8 @@ export function useDialogA11y<T extends HTMLElement = HTMLElement>(
   useEffect(() => {
     if (!open) return
     const previousFocus = document.activeElement as HTMLElement | null
+    const dialogId = ++nextDialogId
+    dialogStack.push(dialogId)
     lockBodyScroll()
 
     const focusTimer = window.setTimeout(() => {
@@ -59,7 +64,10 @@ export function useDialogA11y<T extends HTMLElement = HTMLElement>(
       ;(preferred ?? focusables[0] ?? container).focus()
     }, 0)
 
+    const isTop = () => dialogStack[dialogStack.length - 1] === dialogId
+
     const onKey = (e: KeyboardEvent) => {
+      if (!isTop()) return
       if (e.key === 'Escape') {
         e.preventDefault()
         e.stopPropagation()
@@ -93,6 +101,8 @@ export function useDialogA11y<T extends HTMLElement = HTMLElement>(
     return () => {
       window.clearTimeout(focusTimer)
       window.removeEventListener('keydown', onKey, true)
+      const stackIdx = dialogStack.indexOf(dialogId)
+      if (stackIdx >= 0) dialogStack.splice(stackIdx, 1)
       unlockBodyScroll()
       if (previousFocus && document.contains(previousFocus)) previousFocus.focus()
     }

@@ -19,12 +19,15 @@ export interface Note {
 }
 
 const MAX_NOTES = 200
+const MAX_TRASH = 100
 
 interface NotesState {
   /** 未删除的速记 */
   notes: Note[]
   /** 回收站 */
   trash: Note[]
+  /** 最近一次写入 localStorage 是否失败 */
+  storageError: 'write' | null
   addNote: (text: string) => string | null
   updateNote: (id: string, text: string) => void
   removeNote: (id: string) => void
@@ -38,7 +41,7 @@ interface NotesState {
 const Ctx = createContext<NotesState | null>(null)
 
 export function NotesProvider({ children }: { children: ReactNode }) {
-  const [allNotes, setAllNotes] = useLocalStorage<Note[]>('aether.notes', [])
+  const [allNotes, setAllNotes, , storageError] = useLocalStorage<Note[]>('aether.notes', [])
   const notes = useMemo(() => allNotes.filter((n) => !n.deletedAt), [allNotes])
   const trash = useMemo(
     () =>
@@ -51,12 +54,21 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const addNote = useCallback((text: string) => {
     const trimmed = text.trim()
     if (!trimmed) return null
+    // 容量只统计未删除记录；回收站单独保留最近 MAX_TRASH 条，绝不因新增而丢弃有效速记
+    const active = allNotes.filter((n) => !n.deletedAt)
+    if (active.length >= MAX_NOTES) return null
+    const trash = allNotes
+      .filter((n) => !!n.deletedAt)
+      .sort((a, b) => (b.deletedAt ?? 0) - (a.deletedAt ?? 0))
+      .slice(0, MAX_TRASH)
     const id = nanoid()
-    setAllNotes((prev) =>
-      [{ id, text: trimmed, ts: Date.now(), pinned: false }, ...prev].slice(0, MAX_NOTES),
-    )
-    return id
-  }, [setAllNotes])
+    const ok = setAllNotes([
+      { id, text: trimmed, ts: Date.now(), pinned: false },
+      ...active,
+      ...trash,
+    ])
+    return ok ? id : null
+  }, [allNotes, setAllNotes])
 
   const updateNote = useCallback((id: string, text: string) => {
     const trimmed = text.trim()
@@ -104,6 +116,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const value: NotesState = {
     notes,
     trash,
+    storageError,
     addNote,
     updateNote,
     removeNote,

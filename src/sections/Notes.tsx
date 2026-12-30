@@ -154,7 +154,16 @@ export default function Notes() {
   const add = () => {
     const text = draft.trim()
     if (!text) return
-    addNote(text)
+    const id = addNote(text)
+    if (!id) {
+      // 保存失败或达到 200 条上限：保留草稿并提示，不清空输入
+      setStatus(
+        notes.length >= 200 ? t('notes.limitReached') : t('notes.saveFailed'),
+      )
+      sound.play('close')
+      return
+    }
+    setStatus('')
     resetDraft()
     sound.play('click')
   }

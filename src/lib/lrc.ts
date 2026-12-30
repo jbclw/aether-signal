@@ -144,11 +144,13 @@ export function parseLrc(raw: string): ParsedLrc {
   // 按时间排序，相同时间保持原序（稳定排序）
   if (hasTime) lines.sort((a, b) => a.time - b.time)
 
-  // 标记翻译行：同一时间戳的行，第一个是原文，其余全部是翻译
-  // 这是双语 LRC 的常见格式：[00:01.00]原文 / [00:01.00]翻译
-  for (let i = 1; i < lines.length; i++) {
-    if (lines[i].time === lines[i - 1].time) {
-      lines[i].isTranslation = true
+  // 标记翻译行：仅在有时间轴时识别「同一时间戳的多行」为原文 + 翻译，
+  // 纯文本歌词每行 time 都是 0，不能据此把所有后续行当成翻译
+  if (hasTime) {
+    for (let i = 1; i < lines.length; i++) {
+      if (lines[i].time === lines[i - 1].time) {
+        lines[i].isTranslation = true
+      }
     }
   }
 
