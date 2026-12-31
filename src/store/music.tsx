@@ -12,7 +12,17 @@ import { useSound } from './sound'
 import { fetchTrackMeta, parseFileMeta, revokeCoverUrl, revokeCoverUrls } from '../lib/tags'
 import { parseLrc, type LrcLine, type ParsedLrc } from '../lib/lrc'
 import { files } from 'virtual:music-manifest'
-import { clearLocalTracks, deleteLocalTrack, loadLocalTracks, saveLocalTrack } from '../lib/localLibrary'
+import {
+  clearLocalTracks,
+  deleteLocalTrack,
+  loadLocalTracks,
+  saveLocalTrack,
+  type StoredLocalTrack,
+} from '../lib/localLibrary'
+import {
+  reconcileCurrentTrackAfterLocalRestore,
+  reconcileQueue,
+} from '../lib/musicQueue'
 import { isVizMode, type VizMode } from '../lib/visualizers'
 
 export type { VizMode } from '../lib/visualizers'
@@ -142,8 +152,15 @@ interface Stored {
   loop?: boolean
 }
 
-function readStored(): Stored {
-  const fallback: Stored = {
+interface InitialStored extends Stored {
+  /** 存储里是否存在 queue 字段（用于区分全新安装与旧版本保存过队列） */
+  hasStoredQueue: boolean
+  /** 曾经出现在曲库中的曲目 id（用于区分新曲目与用户手动移出队列的曲目） */
+  knownTracks: string[] | null
+}
+
+function readStored(): InitialStored {
+  const fallback: InitialStored = {
     currentTrackId: null,
     volume: 0.5,
     repeat: 'all',
@@ -158,11 +175,13 @@ function readStored(): Stored {
     lyricOffset: 0,
     favorites: [],
     onlyFavorites: false,
+    hasStoredQueue: false,
+    knownTracks: null,
   }
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return fallback
-    const parsed = JSON.parse(raw) as Partial<Stored>
+    const parsed = JSON.parse(raw) as Partial<Stored> & { knownTracks?: unknown }
     const repeat: RepeatMode =
       parsed.repeat === 'off' || parsed.repeat === 'all' || parsed.repeat === 'one'
         ? parsed.repeat
@@ -195,6 +214,10 @@ function readStored(): Stored {
         ? parsed.favorites.filter((x): x is string => typeof x === 'string')
         : [],
       onlyFavorites: typeof parsed.onlyFavorites === 'boolean' ? parsed.onlyFavorites : false,
+      hasStoredQueue: Array.isArray(parsed.queue),
+      knownTracks: Array.isArray(parsed.knownTracks)
+        ? parsed.knownTracks.filter((x): x is string => typeof x === 'string')
+        : null,
     }
   } catch {
     return fallback
@@ -254,6 +277,10 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const currentTrackIdRef = useRef<string | null>(initial.currentTrackId)
   const [queueIds, setQueueIds] = useState<string[]>(initial.queue)
   const queueIdsRef = useRef<string[]>(initial.queue)
+  const knownIdsRef = useRef<Set<string> | null>(
+    initial.knownTracks !== null ? new Set(initial.knownTracks) : null,
+  )
+  const [knownTrackIds, setKnownTrackIds] = useState<string[]>(() => initial.knownTracks ?? [])
   const [playing, setPlaying] = useState(false)
   const [volume, setVolumeState] = useState<number>(initial.volume)
   const volumeRef = useRef(volume)
@@ -550,12 +577,24 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     void refreshTracks()
   }, [refreshTracks])
 
-  // 恢复 IndexedDB 中的本地曲库（刷新后保留）
+  // 恢复 IndexedDB 中的本地曲库（刷新后保留），并校正当前曲目：
+  // 即使本地曲库为空（例如换了设备后同步了播放器设置）或读取失败，
+  // 也要把其他设备遗留的 local:* id 回退到当前可用的曲目。
   useEffect(() => {
     let cancelled = false
+    const reconcile = (records: StoredLocalTrack[]) => {
+      if (cancelled) return
+      setCurrentTrackId((prev) =>
+        reconcileCurrentTrackAfterLocalRestore(
+          prev,
+          tracksRef.current.map((t) => t.id),
+          records.map((r) => r.id),
+        ),
+      )
+    }
     void loadLocalTracks()
       .then((records) => {
-        if (cancelled || records.length === 0) return
+        if (cancelled) return
         const existingIds = new Set(tracksRef.current.map((t) => t.id))
         const restored: Track[] = []
         for (const rec of records) {
@@ -584,35 +623,36 @@ export function MusicProvider({ children }: { children: ReactNode }) {
           const nextTracks = [...tracksRef.current, ...restored]
           updateTracks(() => nextTracks)
         }
-        setCurrentTrackId((prev) => {
-          if (prev && tracksRef.current.some((t) => t.id === prev)) return prev
-          if (prev && prev.startsWith('local:') && !records.some((r) => r.id === prev)) {
-            // 之前选中的本地曲目已不在曲库中，回退到第一首
-            return tracksRef.current[0]?.id ?? null
-          }
-          return prev ?? tracksRef.current[0]?.id ?? null
-        })
+        reconcile(records)
       })
       .catch(() => {
-        /* IndexedDB 不可用或读取失败时静默降级 */
+        /* IndexedDB 不可用或读取失败时静默降级，但仍校正当前曲目 */
+        reconcile([])
       })
     return () => {
       cancelled = true
     }
   }, [updateTracks])
 
-  // 曲库变化时校正播放队列：保留合法顺序，并追加新曲目
+  // 曲库变化时校正播放队列：保留合法顺序，仅追加首次出现的新曲目；
+  // 被用户手动移出队列的曲目不会因元数据更新或刷新而自行返回。
   useEffect(() => {
-    setQueueIds((prev) => {
-      if (tracks.length === 0) return prev
-      const trackIds = new Set(tracks.map((t) => t.id))
-      const valid = prev.filter((id) => trackIds.has(id))
-      if (prev.length === 0) return tracks.length > 0 ? tracks.map((t) => t.id) : prev
-      const missing = tracks.filter((t) => !valid.includes(t.id)).map((t) => t.id)
-      if (missing.length === 0 && valid.length === prev.length) return prev
-      return [...valid, ...missing]
-    })
-  }, [tracks])
+    if (tracks.length === 0) return
+    const libraryIds = tracks.map((t) => t.id)
+    const result = reconcileQueue(
+      queueIdsRef.current,
+      libraryIds,
+      knownIdsRef.current,
+      initial.hasStoredQueue,
+    )
+    knownIdsRef.current = result.known
+    if (result.changed) {
+      queueIdsRef.current = result.queue
+      setQueueIds(result.queue)
+    }
+    const nextKnown = [...result.known]
+    if (nextKnown.length !== knownTrackIds.length) setKnownTrackIds(nextKnown)
+  }, [tracks, knownTrackIds, initial.hasStoredQueue])
 
   // 同步 audio 元素属性
   useEffect(() => {
@@ -677,12 +717,13 @@ export function MusicProvider({ children }: { children: ReactNode }) {
           lyricOffset,
           favorites,
           onlyFavorites,
+          knownTracks: knownTrackIds,
         }),
       )
     } catch {
       /* ignore */
     }
-  }, [currentTrackId, volume, repeat, shuffle, vizMode, showTranslation, heroViz, heroGlow, queueIds, eq, playbackRate, lyricOffset, favorites, onlyFavorites])
+  }, [currentTrackId, volume, repeat, shuffle, vizMode, showTranslation, heroViz, heroGlow, queueIds, eq, playbackRate, lyricOffset, favorites, onlyFavorites, knownTrackIds])
 
   // 与音效总开关联动
   useEffect(() => {
