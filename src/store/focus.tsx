@@ -15,6 +15,12 @@ import { useSynth } from './synth'
 import { translate, useI18n } from './i18n'
 import { formatDuration } from '../lib/utils'
 import { allocateFocusByTask, dateKey, type FocusSegment } from '../lib/focus'
+import {
+  readFocusSession,
+  restoreFocusSession,
+  writeFocusSession,
+  type FocusSessionRecord,
+} from '../lib/focusSession'
 
 export type FocusMode = 'focus' | 'break'
 
@@ -83,10 +89,14 @@ export function FocusProvider({ children }: { children: ReactNode }) {
   const [storedMode, setStoredMode] = useLocalStorage<FocusMode>('aether.focus.mode', 'focus')
   const mode: FocusMode = storedMode === 'break' ? 'break' : 'focus'
   const [duration, setDurationStored] = useLocalStorage<number>('aether.focus.dur', 25 * 60)
-  const [remaining, setRemaining] = useState<number>(() => duration)
+  // 刷新 / 重开 PWA 后恢复上次未结束的专注会话（读取一次）
+  const [restored] = useState(() => restoreFocusSession(readFocusSession(), Date.now()))
+  const [remaining, setRemaining] = useState<number>(() =>
+    restored ? restored.remaining : duration,
+  )
   const remainingRef = useRef(remaining)
   remainingRef.current = remaining
-  const [running, setRunning] = useState(false)
+  const [running, setRunning] = useState(() => restored?.running ?? false)
   const [rounds, setRounds] = useLocalStorage<number>('aether.focus.rounds', 0)
   const [history, setHistory] = useLocalStorage<Record<string, number>>(
     'aether.focus.history',
@@ -99,7 +109,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     : 60
   const [autoCycle, setAutoCycleStored] = useLocalStorage<boolean>('aether.focus.auto', false)
   const [summaryOpen, setSummaryOpen] = useState(false)
-  const endRef = useRef(0)
+  const endRef = useRef(restored?.running && restored.endsAt ? restored.endsAt : 0)
   const sound = useSound()
   const tasks = useTasks()
   const synth = useSynth()
@@ -113,9 +123,11 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     tasksRef.current = tasks
   }, [tasks])
   // 本轮专注的任务时间分段：切换任务时把已过去的时长记到旧任务上，结束时按比例分配整轮时长
-  const attrTaskRef = useRef<string | null>(tasks.activeTaskId)
-  const attrSinceRef = useRef<number | null>(null)
-  const attrSegmentsRef = useRef<FocusSegment[]>([])
+  const attrTaskRef = useRef<string | null>(restored ? restored.taskId : tasks.activeTaskId)
+  const attrSinceRef = useRef<number | null>(
+    restored && restored.running ? restored.since : null,
+  )
+  const attrSegmentsRef = useRef<FocusSegment[]>(restored ? restored.segments : [])
   const flushAttribution = useCallback((now = Date.now()) => {
     const since = attrSinceRef.current
     if (since === null) return
@@ -130,13 +142,73 @@ export function FocusProvider({ children }: { children: ReactNode }) {
   }, [tasks.activeTaskId, flushAttribution])
   useEffect(() => {
     if (running && mode === 'focus') {
-      attrSinceRef.current = Date.now()
-      attrTaskRef.current = tasksRef.current.activeTaskId
+      // 恢复的会话沿用持久化的起点，把离线期间的时间也算回原任务
+      if (attrSinceRef.current === null) {
+        attrSinceRef.current = Date.now()
+        attrTaskRef.current = tasksRef.current.activeTaskId
+      }
     } else {
       flushAttribution()
       attrSinceRef.current = null
     }
   }, [running, mode, flushAttribution])
+  const modeRef = useRef(mode)
+  const durationRef = useRef(duration)
+  const runningRef = useRef(running)
+  useEffect(() => {
+    modeRef.current = mode
+    durationRef.current = duration
+    runningRef.current = running
+  }, [mode, duration, running])
+  /** 把当前会话写入 localStorage，供刷新 / 重开 PWA 后恢复 */
+  const persistSession = useCallback((overrides: Partial<FocusSessionRecord> = {}) => {
+    const record: FocusSessionRecord = {
+      v: 1,
+      mode: overrides.mode ?? modeRef.current,
+      duration: overrides.duration ?? durationRef.current,
+      running: overrides.running ?? runningRef.current,
+      endsAt:
+        overrides.endsAt !== undefined
+          ? overrides.endsAt
+          : runningRef.current
+            ? endRef.current
+            : null,
+      remaining: overrides.remaining ?? remainingRef.current,
+      taskId: overrides.taskId !== undefined ? overrides.taskId : attrTaskRef.current,
+      since: overrides.since !== undefined ? overrides.since : attrSinceRef.current,
+      segments: overrides.segments ?? attrSegmentsRef.current,
+    }
+    writeFocusSession(record)
+  }, [])
+  const restoredAppliedRef = useRef(false)
+  useEffect(() => {
+    if (!restored || restoredAppliedRef.current) return
+    restoredAppliedRef.current = true
+    setStoredMode(restored.mode)
+    if (restored.mode === 'focus' && restored.duration >= 60) {
+      lastFocusDurationRef.current = restored.duration
+    }
+    if (restored.duration !== durationRef.current) setDurationStored(restored.duration)
+    if (restored.completed) {
+      // 页面关闭期间专注已结束：补记这一轮（历史 + 任务时长 + 总结弹层）
+      const totalSecs = Math.max(1, Math.round(restored.duration))
+      const finishedAt = restored.completedAt ?? Date.now()
+      setRounds((r) => r + 1)
+      setHistory((prev) => {
+        const key = dateKey(new Date(finishedAt))
+        return { ...prev, [key]: (prev[key] ?? 0) + totalSecs }
+      })
+      const ids = Object.keys(restored.allocations)
+      for (const id of ids) tasksRef.current.addFocusSeconds(id, restored.allocations[id])
+      attrSegmentsRef.current = []
+      attrSinceRef.current = null
+      setRunning(false)
+      setRemaining(0)
+      writeFocusSession(null)
+      setSummaryOpen(true)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restored])
   const lastFocusDurationRef = useRef(mode === 'focus' ? duration : 25 * 60)
   const autoCycleRef = useRef(autoCycle)
   const autoTimerRef = useRef(0)
@@ -185,6 +257,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
       setRemaining(left)
       if (left <= 0) {
         setRunning(false)
+        writeFocusSession(null)
         if (mode === 'focus') {
           setRounds((r) => r + 1)
           setHistory((prev) => {
@@ -221,11 +294,19 @@ export function FocusProvider({ children }: { children: ReactNode }) {
         }
         return
       }
+      // 每秒随 tick 持久化会话：刷新 / 重开 PWA 后可恢复剩余时间与任务分段
+      persistSession({
+        running: true,
+        mode,
+        duration,
+        endsAt: endRef.current,
+        remaining: left,
+      })
       timer = window.setTimeout(tick, 250)
     }
     let timer = window.setTimeout(tick, 250)
     return () => window.clearTimeout(timer)
-  }, [running, mode, duration, lang, setRounds, setHistory, notifyFinished, setStoredMode, setDurationStored, flushAttribution])
+  }, [running, mode, duration, lang, setRounds, setHistory, notifyFinished, setStoredMode, setDurationStored, flushAttribution, persistSession])
 
   // 标题栏/标签页倒计时
   useEffect(() => {
@@ -328,10 +409,18 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     if (!running) return
     clearAutoTimer()
     const left = Math.max(0, Math.round((endRef.current - Date.now()) / 1000))
+    flushAttribution()
+    attrSinceRef.current = null
     setRemaining(left)
     setRunning(false)
+    persistSession({
+      running: false,
+      endsAt: null,
+      remaining: left,
+      since: null,
+    })
     playRef.current('click')
-  }, [running, clearAutoTimer])
+  }, [running, clearAutoTimer, flushAttribution, persistSession])
 
   const toggle = useCallback(() => {
     if (running) pause()
@@ -343,6 +432,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     setSummaryOpen(false)
     attrSegmentsRef.current = []
     attrSinceRef.current = null
+    writeFocusSession(null)
     setRunning(false)
     setRemaining(duration)
     playRef.current('click')
@@ -353,6 +443,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     const secs = clampSeconds(seconds)
     attrSegmentsRef.current = []
     attrSinceRef.current = null
+    writeFocusSession(null)
     setDurationStored(secs)
     setRunning(false)
     setRemaining(secs)
@@ -364,6 +455,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     const secs = (nextMode === 'focus' ? 25 : 5) * 60
     attrSegmentsRef.current = []
     attrSinceRef.current = null
+    writeFocusSession(null)
     setStoredMode(nextMode)
     setDurationStored(secs)
     setRunning(false)

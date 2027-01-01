@@ -47,6 +47,7 @@ const VALIDATORS: Record<string, (value: unknown) => boolean> = {
   'aether.tasks.active': (v) => v === null || typeof v === 'string',
   'aether.orbit.v1': (v) => isRecord(v) && Array.isArray(v.habits) && isRecord(v.checkins),
   'aether.focus.history': (v) => isRecord(v),
+  'aether.focus.session.v1': (v) => isRecord(v),
   'aether.ambient.scenes.v1': (v) => Array.isArray(v),
   'aether.mobilebar.v1': isStringArray,
   'aether.layout.v1': (v) => isRecord(v) && Array.isArray(v.order) && Array.isArray(v.hidden),
