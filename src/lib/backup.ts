@@ -55,6 +55,7 @@ const VALIDATORS: Record<string, (value: unknown) => boolean> = {
   'aether.sound.v1': isRecord,
   'aether.prism.v1': isRecord,
   'aether.chronos.zones': isStringArray,
+  'aether.chronos.countdown.v1': isRecord,
   'aether.cmd.recent': isStringArray,
   'aether.cmd.searchHistory': isStringArray,
   'aether.term.history': isStringArray,

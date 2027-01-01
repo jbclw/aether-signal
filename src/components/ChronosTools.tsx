@@ -5,7 +5,7 @@ import { useLocalStorage } from '../hooks/useLocalStorage'
 import { useSound } from '../store/sound'
 import { useT } from '../store/i18n'
 import { cn, formatDuration } from '../lib/utils'
-import { formatStopwatch, formatZoneTime, getTimeZones } from '../lib/time'
+import { formatStopwatch, formatZoneTime, getTimeZones, restoreCountdown } from '../lib/time'
 import GlassPanel from './GlassPanel'
 
 const DEFAULT_ZONES = ['UTC', 'America/New_York', 'Europe/London', 'Asia/Tokyo']
@@ -200,54 +200,99 @@ export function StopwatchCard() {
   )
 }
 
+const COUNTDOWN_KEY = 'aether.chronos.countdown.v1'
+
+function readStoredCountdown() {
+  try {
+    const raw = localStorage.getItem(COUNTDOWN_KEY)
+    return restoreCountdown(raw ? JSON.parse(raw) : null)
+  } catch {
+    return restoreCountdown(null)
+  }
+}
+
+function saveCountdown(minutes: number, endAt: number | null, remaining: number) {
+  try {
+    localStorage.setItem(COUNTDOWN_KEY, JSON.stringify({ minutes, endAt, remaining }))
+  } catch {
+    /* ignore */
+  }
+}
+
 export function CountdownCard() {
   const t = useT()
   const sound = useSound()
-  const [minutes, setMinutes] = useState(5)
-  const [remaining, setRemaining] = useState(5 * 60 * 1000)
-  const [running, setRunning] = useState(false)
-  const endRef = useRef(0)
+  const [initial] = useState(readStoredCountdown)
+  const [minutes, setMinutes] = useState(initial.minutes)
+  const [remaining, setRemaining] = useState(initial.remaining)
+  const [endAt, setEndAt] = useState<number | null>(initial.endAt)
+  const [finished, setFinished] = useState(initial.finished)
+  const running = endAt !== null
   const playRef = useRef(sound.play)
+  const minutesRef = useRef(minutes)
+  const tRef = useRef(t)
   useEffect(() => {
     playRef.current = sound.play
   }, [sound.play])
+  useEffect(() => {
+    minutesRef.current = minutes
+  }, [minutes])
+  useEffect(() => {
+    tRef.current = t
+  }, [t])
   const totalMs = Math.max(1, minutes) * 60 * 1000
 
   useEffect(() => {
-    if (!running) return
-    const id = window.setInterval(() => {
-      const left = Math.max(0, endRef.current - Date.now())
+    if (endAt === null) return
+    let done = false
+    const finish = () => {
+      setEndAt(null)
+      setRemaining(0)
+      setFinished(true)
+      saveCountdown(minutesRef.current, null, 0)
+      playRef.current('success')
+      try {
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          const tt = tRef.current
+          new Notification(tt('chronos.countdownDone'), {
+            body: tt('chronos.countdown'),
+            tag: 'aether-countdown',
+            icon: `${import.meta.env.BASE_URL}icon-192.png`,
+          })
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    const tick = () => {
+      if (done) return
+      const left = Math.max(0, endAt - Date.now())
       setRemaining(left)
       if (left <= 0) {
-        setRunning(false)
-        playRef.current('success')
-        try {
-          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-            new Notification(t('chronos.countdownDone'), {
-              body: t('chronos.countdown'),
-              tag: 'aether-countdown',
-              icon: `${import.meta.env.BASE_URL}icon-192.png`,
-            })
-          }
-        } catch {
-          /* ignore */
-        }
+        done = true
+        finish()
       }
-    }, 100)
+    }
+    tick()
+    const id = window.setInterval(tick, 100)
     return () => window.clearInterval(id)
-  }, [running, t])
+  }, [endAt])
 
   const toggle = () => {
-    if (running) {
-      setRemaining(Math.max(0, endRef.current - Date.now()))
-      setRunning(false)
+    if (endAt !== null) {
+      const left = Math.max(0, endAt - Date.now())
+      setRemaining(left)
+      setEndAt(null)
+      saveCountdown(minutes, null, left)
       sound.play('click')
       return
     }
     const ms = remaining > 0 ? remaining : totalMs
-    endRef.current = Date.now() + ms
+    const next = Date.now() + ms
     setRemaining(ms)
-    setRunning(true)
+    setEndAt(next)
+    setFinished(false)
+    saveCountdown(minutes, next, ms)
     sound.play('click')
     try {
       if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
@@ -258,14 +303,18 @@ export function CountdownCard() {
     }
   }
   const chooseMinutes = (m: number) => {
-    if (running) return
+    if (endAt !== null) return
     const v = Math.max(1, Math.min(180, Math.round(m)))
     setMinutes(v)
     setRemaining(v * 60 * 1000)
+    setFinished(false)
+    saveCountdown(v, null, v * 60 * 1000)
   }
   const reset = () => {
-    setRunning(false)
+    setEndAt(null)
     setRemaining(totalMs)
+    setFinished(false)
+    saveCountdown(minutes, null, totalMs)
     sound.play('click')
   }
   const progress = Math.min(100, Math.max(0, Math.round((1 - remaining / totalMs) * 100)))
@@ -274,8 +323,11 @@ export function CountdownCard() {
     <GlassPanel index="// COUNTDOWN" label="TIMER">
       <div className="p-6 md:p-8">
         <div className="flex items-center justify-between gap-3">
-          <span className="mono-label">{t('chronos.countdown')}</span>
-          <span className="font-mono text-3xl tracking-tight accent-text md:text-4xl">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="mono-label">{t('chronos.countdown')}</span>
+            {finished && <span className="mono-label shrink-0 accent-text">{t('chronos.finished')}</span>}
+          </span>
+          <span className="shrink-0 font-mono text-3xl tracking-tight accent-text md:text-4xl">
             {formatDuration(Math.ceil(remaining / 1000))}
           </span>
         </div>

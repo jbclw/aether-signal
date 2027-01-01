@@ -132,6 +132,7 @@ const DICT: Dict = {
   'chronos.reset': ['重置', 'Reset'],
   'chronos.countdown': ['倒计时', 'Countdown'],
   'chronos.countdownDone': ['倒计时结束', 'Countdown finished'],
+  'chronos.finished': ['已结束', 'Finished'],
   'chronos.minutes': ['分钟', 'min'],
   'chronos.unix': ['Unix 时间戳', 'Unix time'],
   'chronos.copySeconds': ['复制 Unix 秒', 'Copy Unix seconds'],
