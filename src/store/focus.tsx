@@ -14,7 +14,7 @@ import { useTasks } from './tasks'
 import { useSynth } from './synth'
 import { translate, useI18n } from './i18n'
 import { formatDuration } from '../lib/utils'
-import { dateKey } from '../lib/focus'
+import { allocateFocusByTask, dateKey, type FocusSegment } from '../lib/focus'
 
 export type FocusMode = 'focus' | 'break'
 
@@ -112,6 +112,31 @@ export function FocusProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     tasksRef.current = tasks
   }, [tasks])
+  // 本轮专注的任务时间分段：切换任务时把已过去的时长记到旧任务上，结束时按比例分配整轮时长
+  const attrTaskRef = useRef<string | null>(tasks.activeTaskId)
+  const attrSinceRef = useRef<number | null>(null)
+  const attrSegmentsRef = useRef<FocusSegment[]>([])
+  const flushAttribution = useCallback((now = Date.now()) => {
+    const since = attrSinceRef.current
+    if (since === null) return
+    attrSinceRef.current = now
+    if (now <= since) return
+    attrSegmentsRef.current.push({ taskId: attrTaskRef.current, ms: now - since })
+  }, [])
+  useEffect(() => {
+    if (attrTaskRef.current === tasks.activeTaskId) return
+    flushAttribution()
+    attrTaskRef.current = tasks.activeTaskId
+  }, [tasks.activeTaskId, flushAttribution])
+  useEffect(() => {
+    if (running && mode === 'focus') {
+      attrSinceRef.current = Date.now()
+      attrTaskRef.current = tasksRef.current.activeTaskId
+    } else {
+      flushAttribution()
+      attrSinceRef.current = null
+    }
+  }, [running, mode, flushAttribution])
   const lastFocusDurationRef = useRef(mode === 'focus' ? duration : 25 * 60)
   const autoCycleRef = useRef(autoCycle)
   const autoTimerRef = useRef(0)
@@ -153,7 +178,10 @@ export function FocusProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!running) return
     const tick = () => {
-      const left = Math.max(0, Math.round((endRef.current - Date.now()) / 1000))
+      const now = Date.now()
+      // 先把距离上次 tick 的时间记到当前关联任务上，再判断是否到点
+      flushAttribution(now)
+      const left = Math.max(0, Math.round((endRef.current - now) / 1000))
       setRemaining(left)
       if (left <= 0) {
         setRunning(false)
@@ -163,8 +191,18 @@ export function FocusProvider({ children }: { children: ReactNode }) {
             const key = dateKey(new Date())
             return { ...prev, [key]: (prev[key] ?? 0) + Math.max(1, Math.round(duration)) }
           })
-          const taskId = tasksRef.current.activeTaskId
-          if (taskId) tasksRef.current.addFocusSeconds(taskId, Math.max(1, Math.round(duration)))
+          const totalSecs = Math.max(1, Math.round(duration))
+          const segments = attrSegmentsRef.current
+          const allocations = allocateFocusByTask(segments, totalSecs)
+          const ids = Object.keys(allocations)
+          if (ids.length > 0) {
+            for (const id of ids) tasksRef.current.addFocusSeconds(id, allocations[id])
+          } else if (segments.length === 0) {
+            const taskId = tasksRef.current.activeTaskId
+            if (taskId) tasksRef.current.addFocusSeconds(taskId, totalSecs)
+          }
+          attrSegmentsRef.current = []
+          attrSinceRef.current = null
           notifyFinished()
           setSummaryOpen(true)
         }
@@ -187,7 +225,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     }
     let timer = window.setTimeout(tick, 250)
     return () => window.clearTimeout(timer)
-  }, [running, mode, duration, lang, setRounds, setHistory, notifyFinished, setStoredMode, setDurationStored])
+  }, [running, mode, duration, lang, setRounds, setHistory, notifyFinished, setStoredMode, setDurationStored, flushAttribution])
 
   // 标题栏/标签页倒计时
   useEffect(() => {
@@ -265,9 +303,15 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     }
   }, [focusBackground, running, mode, sound.enabled])
 
-  const begin = useCallback((seconds: number) => {
+  const begin = useCallback((seconds: number, fresh = false) => {
     clearAutoTimer()
     setSummaryOpen(false)
+    if (fresh) {
+      // 新一轮专注：清空上一轮残留的任务分段
+      attrSegmentsRef.current = []
+      attrTaskRef.current = tasksRef.current.activeTaskId
+      attrSinceRef.current = Date.now()
+    }
     endRef.current = Date.now() + seconds * 1000
     setRemaining(seconds)
     setRunning(true)
@@ -297,6 +341,8 @@ export function FocusProvider({ children }: { children: ReactNode }) {
   const reset = useCallback(() => {
     clearAutoTimer()
     setSummaryOpen(false)
+    attrSegmentsRef.current = []
+    attrSinceRef.current = null
     setRunning(false)
     setRemaining(duration)
     playRef.current('click')
@@ -305,6 +351,8 @@ export function FocusProvider({ children }: { children: ReactNode }) {
   const setDuration = useCallback((seconds: number) => {
     clearAutoTimer()
     const secs = clampSeconds(seconds)
+    attrSegmentsRef.current = []
+    attrSinceRef.current = null
     setDurationStored(secs)
     setRunning(false)
     setRemaining(secs)
@@ -314,6 +362,8 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     clearAutoTimer()
     const nextMode: FocusMode = m === 'break' ? 'break' : 'focus'
     const secs = (nextMode === 'focus' ? 25 : 5) * 60
+    attrSegmentsRef.current = []
+    attrSinceRef.current = null
     setStoredMode(nextMode)
     setDurationStored(secs)
     setRunning(false)
@@ -344,7 +394,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     const secs = m * 60
     setStoredMode('focus')
     setDurationStored(secs)
-    begin(secs)
+    begin(secs, true)
     return true
   }, [setStoredMode, setDurationStored, begin, clearAutoTimer])
 
@@ -354,7 +404,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     clearAutoTimer()
     setStoredMode('focus')
     setDurationStored(secs)
-    begin(secs)
+    begin(secs, true)
   }, [mode, duration, setStoredMode, setDurationStored, begin, clearAutoTimer])
 
   // 主 Context 不包含每秒变化的 remaining，保持引用稳定，避免无关模块每秒重渲染

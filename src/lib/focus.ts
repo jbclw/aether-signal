@@ -23,6 +23,48 @@ export function todaySeconds(history: Record<string, number>, now: Date = new Da
   return history[dateKey(now)] ?? 0
 }
 
+export interface FocusSegment {
+  taskId: string | null
+  ms: number
+}
+
+/**
+ * 把一轮专注的总秒数按各任务实际投入的毫秒占比分配。
+ * - 未关联任务（taskId 为 null）的时间不分配给任何任务
+ * - 每个任务向下取整，剩余秒数补给投入时间最长的任务，保证总和不丢
+ * - 没有有效任务段时返回 {}
+ */
+export function allocateFocusByTask(
+  segments: FocusSegment[],
+  totalSeconds: number,
+): Record<string, number> {
+  const grouped = new Map<string, number>()
+  let totalMs = 0
+  let taskMs = 0
+  for (const seg of segments) {
+    if (!(seg.ms > 0)) continue
+    totalMs += seg.ms
+    if (!seg.taskId) continue
+    taskMs += seg.ms
+    grouped.set(seg.taskId, (grouped.get(seg.taskId) ?? 0) + seg.ms)
+  }
+  if (grouped.size === 0 || totalMs <= 0 || !(totalSeconds > 0)) return {}
+  const target = Math.max(1, Math.round(totalSeconds * (taskMs / totalMs)))
+  const entries = [...grouped.entries()].sort((a, b) => b[1] - a[1])
+  const out: Record<string, number> = {}
+  let allocated = 0
+  for (const [id, ms] of entries) {
+    const seconds = Math.floor((target * ms) / taskMs)
+    out[id] = seconds
+    allocated += seconds
+  }
+  out[entries[0][0]] += target - allocated
+  for (const key of Object.keys(out)) {
+    if (out[key] <= 0) delete out[key]
+  }
+  return out
+}
+
 /** 返回最近 days 天（含今天）的日期键，按时间升序 */
 export function recentDays(days: number, now: Date = new Date()): string[] {
   const out: string[] = []

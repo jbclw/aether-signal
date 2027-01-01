@@ -1157,6 +1157,12 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       const audio = audioRef.current
       if (!audio || audio.paused) return
       cancelFade()
+      // 页面隐藏时 requestAnimationFrame 会被暂停，淡出永远走不完：
+      // 此时直接暂停，保证锁屏 / 切后台时睡眠定时器仍然生效
+      if (document.hidden) {
+        audio.pause()
+        return
+      }
       const startVol = audio.volume
       const startAt = performance.now()
       const step = (now: number) => {
@@ -1181,8 +1187,16 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       }
     }
     update()
+    // 后台定时器可能被节流，回到前台时立刻校正剩余时间 / 到点暂停
+    const onVisible = () => {
+      if (!document.hidden) update()
+    }
+    document.addEventListener('visibilitychange', onVisible)
     const id = window.setInterval(update, 1000)
-    return () => window.clearInterval(id)
+    return () => {
+      window.clearInterval(id)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [sleepEndsAt, cancelFade])
 
   // 卸载时释放本地 object URL 与封面
