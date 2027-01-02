@@ -1,3 +1,35 @@
+/** 将任意输入钳制为合法的专注时长（秒）：60 秒 ~ 180 分钟 */
+export function clampFocusDuration(value: unknown, fallback = 25 * 60): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
+  return Math.max(60, Math.min(180 * 60, Math.round(value)))
+}
+
+/** 清洗专注轮次：非负整数 */
+export function sanitizeFocusRounds(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0
+  return Math.max(0, Math.min(999999, Math.floor(value)))
+}
+
+export interface FocusHistoryRecord {
+  [date: string]: number
+}
+
+/** 清洗专注历史：只保留 `YYYY-MM-DD` 键与有限非负秒数 */
+export function sanitizeFocusHistory(input: unknown): FocusHistoryRecord {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return {}
+  const out: Record<string, number> = {}
+  let count = 0
+  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (count >= 3660) break
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) continue
+    const seconds = typeof value === 'number' && Number.isFinite(value) ? Math.floor(value) : 0
+    if (seconds <= 0) continue
+    out[key] = Math.min(seconds, 24 * 60 * 60)
+    count++
+  }
+  return out
+}
+
 export function dateKey(d: Date): string {
   const y = d.getFullYear()
   const m = String(d.getMonth() + 1).padStart(2, '0')

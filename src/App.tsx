@@ -22,6 +22,7 @@ import PWAPrompt from './components/PWAPrompt'
 import MusicDeck from './components/MusicDeck'
 import MobileBar from './components/MobileBar'
 import PerformanceHud from './components/PerformanceHud'
+import ErrorBoundary from './components/ErrorBoundary'
 import ShortcutHelp from './components/ShortcutHelp'
 import Hero from './sections/Hero'
 import Chronos from './sections/Chronos'
@@ -204,7 +205,9 @@ function Shell() {
             const Section = SECTION_COMPONENTS[id]
             return (
               <Fragment key={id}>
-                <Section />
+                <ErrorBoundary section={id}>
+                  <Section />
+                </ErrorBoundary>
               </Fragment>
             )
           })}

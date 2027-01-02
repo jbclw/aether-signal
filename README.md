@@ -8,6 +8,7 @@ AETHER 是一个「炫技型」前端展示站：用极少量实用功能，承�
 
 - 纯前端 · 无后端 · 无追踪 · 无 Cookie
 - 数据仅存于本地浏览器（localStorage / IndexedDB 本地曲库）
+- 本地数据容错：速记、专注时长 / 历史 / 轮次、时区列表在读取时清洗非法条目；模块级与整页渲染错误边界提供重试 / 重新加载 / 重置布局，单个模块异常不再导致整页白屏
 - 响应式 · 自定义光标 · 命令面板 · 可访问性降级
 - PWA 离线可用 · 可安装到桌面/主屏
 - WebAudio 音效与合成器 + 本机真实自然录音噪声 + 可自选环境背景音乐
@@ -203,7 +204,7 @@ aether/
 │   │   ├── pinyin.ts             # 命令面板拼音首字母映射
 │   │   ├── shell.ts              # 手机栏配置 / 按模块重置辅助
 │   │   ├── sections.ts           # 模块定义与默认顺序
-│   │   ├── *.test.ts             # Vitest 单元测试（22 个文件，102 个用例）
+│   │   ├── *.test.ts             # Vitest 单元测试（22 个文件，105 个用例）
 │   │   └── buffer-polyfill.ts    # Node Buffer 浏览器 polyfill（music-metadata-browser 依赖）
 │   ├── components/
 │   │   ├── ParticleField.tsx     # Canvas 互动粒子网络（渲染方案 A）

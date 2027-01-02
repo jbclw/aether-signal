@@ -1,7 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import { countChars, countWords, extractTags, filterNotes, notesToMarkdown, splitHighlight } from './notes'
+import { countChars, countWords, extractTags, filterNotes, notesToMarkdown, sanitizeNotes, splitHighlight } from './notes'
 
 describe('notes helpers', () => {
+  it('sanitizes stored note records and drops malformed entries', () => {
+    expect(sanitizeNotes('not-array')).toEqual([])
+    expect(sanitizeNotes(null)).toEqual([])
+    const input = [
+      { id: 'a', text: 'keep', ts: 10, pinned: true, updatedAt: 12, deletedAt: 13 },
+      { id: 'a', text: 'duplicate', ts: 11 },
+      { id: 'b', text: '   ', ts: 12 },
+      { id: 'c', text: 'no ts' },
+      { id: 'd', text: 'bad fields', ts: 20, pinned: 'yes', updatedAt: 'x', deletedAt: -1 },
+      'junk',
+      null,
+    ]
+    expect(sanitizeNotes(input)).toEqual([
+      { id: 'a', text: 'keep', ts: 10, pinned: true, updatedAt: 12, deletedAt: 13 },
+      { id: 'd', text: 'bad fields', ts: 20, pinned: undefined, updatedAt: undefined, deletedAt: undefined },
+    ])
+  })
+
   it('extracts unique tags in order', () => {
     expect(extractTags('记录 #专注 和 #阅读，还有 #专注 #A-B')).toEqual(['专注', '阅读', 'A-B'])
     expect(extractTags('no tags')).toEqual([])

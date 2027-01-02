@@ -14,7 +14,14 @@ import { useTasks } from './tasks'
 import { useSynth } from './synth'
 import { translate, useI18n } from './i18n'
 import { formatDuration } from '../lib/utils'
-import { allocateFocusByTask, dateKey, type FocusSegment } from '../lib/focus'
+import {
+  allocateFocusByTask,
+  clampFocusDuration,
+  dateKey,
+  sanitizeFocusHistory,
+  sanitizeFocusRounds,
+  type FocusSegment,
+} from '../lib/focus'
 import {
   readFocusSession,
   restoreFocusSession,
@@ -88,7 +95,9 @@ function clampSeconds(seconds: number): number {
 export function FocusProvider({ children }: { children: ReactNode }) {
   const [storedMode, setStoredMode] = useLocalStorage<FocusMode>('aether.focus.mode', 'focus')
   const mode: FocusMode = storedMode === 'break' ? 'break' : 'focus'
-  const [duration, setDurationStored] = useLocalStorage<number>('aether.focus.dur', 25 * 60)
+  const [storedDuration, setDurationStored] = useLocalStorage<number>('aether.focus.dur', 25 * 60)
+  // 本地存储可能被旧版本或手工改为非法值：读取时统一钳制到 60 秒 ~ 180 分钟
+  const duration = clampFocusDuration(storedDuration)
   // 刷新 / 重开 PWA 后恢复上次未结束的专注会话（读取一次）
   const [restored] = useState(() => restoreFocusSession(readFocusSession(), Date.now()))
   const [remaining, setRemaining] = useState<number>(() =>
@@ -97,11 +106,14 @@ export function FocusProvider({ children }: { children: ReactNode }) {
   const remainingRef = useRef(remaining)
   remainingRef.current = remaining
   const [running, setRunning] = useState(() => restored?.running ?? false)
-  const [rounds, setRounds] = useLocalStorage<number>('aether.focus.rounds', 0)
-  const [history, setHistory] = useLocalStorage<Record<string, number>>(
+  const [rawRounds, setRounds] = useLocalStorage<number>('aether.focus.rounds', 0)
+  const rounds = sanitizeFocusRounds(rawRounds)
+  const [rawHistory, setHistory] = useLocalStorage<Record<string, number>>(
     'aether.focus.history',
     {},
   )
+  // 历史仅保留 YYYY-MM-DD 键与非负秒数，过滤异常条目
+  const history = useMemo(() => sanitizeFocusHistory(rawHistory), [rawHistory])
   const [fullscreen, setFullscreen] = useState(false)
   const [goalStored, setGoalStored] = useLocalStorage<number>('aether.focus.goal', 60)
   const goalMinutes = Number.isFinite(goalStored)
@@ -193,10 +205,11 @@ export function FocusProvider({ children }: { children: ReactNode }) {
       // 页面关闭期间专注已结束：补记这一轮（历史 + 任务时长 + 总结弹层）
       const totalSecs = Math.max(1, Math.round(restored.duration))
       const finishedAt = restored.completedAt ?? Date.now()
-      setRounds((r) => r + 1)
+      setRounds((r) => sanitizeFocusRounds(r) + 1)
       setHistory((prev) => {
+        const clean = sanitizeFocusHistory(prev)
         const key = dateKey(new Date(finishedAt))
-        return { ...prev, [key]: (prev[key] ?? 0) + totalSecs }
+        return { ...clean, [key]: (clean[key] ?? 0) + totalSecs }
       })
       const ids = Object.keys(restored.allocations)
       for (const id of ids) tasksRef.current.addFocusSeconds(id, restored.allocations[id])
@@ -259,10 +272,11 @@ export function FocusProvider({ children }: { children: ReactNode }) {
         setRunning(false)
         writeFocusSession(null)
         if (mode === 'focus') {
-          setRounds((r) => r + 1)
+          setRounds((r) => sanitizeFocusRounds(r) + 1)
           setHistory((prev) => {
+            const clean = sanitizeFocusHistory(prev)
             const key = dateKey(new Date())
-            return { ...prev, [key]: (prev[key] ?? 0) + Math.max(1, Math.round(duration)) }
+            return { ...clean, [key]: (clean[key] ?? 0) + Math.max(1, Math.round(duration)) }
           })
           const totalSecs = Math.max(1, Math.round(duration))
           const segments = attrSegmentsRef.current

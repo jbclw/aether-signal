@@ -91,6 +91,7 @@ export const RESET_MODULES: ResetModuleDef[] = [
       'aether.focus.history',
       'aether.focus.goal',
       'aether.focus.auto',
+      'aether.focus.session.v1',
     ],
   },
   {
@@ -100,7 +101,11 @@ export const RESET_MODULES: ResetModuleDef[] = [
   },
   { id: 'orbit', labelKey: 'shell.resetOrbit', keys: ['aether.orbit.v1'] },
   { id: 'synth', labelKey: 'shell.resetSynth', keys: ['aether.synth.v1'] },
-  { id: 'chronos', labelKey: 'shell.resetChronos', keys: ['aether.chronos.zones', 'aether.hour24'] },
+  {
+    id: 'chronos',
+    labelKey: 'shell.resetChronos',
+    keys: ['aether.chronos.zones', 'aether.chronos.countdown.v1', 'aether.hour24'],
+  },
   {
     id: 'music',
     labelKey: 'shell.resetMusic',

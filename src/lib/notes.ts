@@ -5,6 +5,46 @@ export interface NoteContent {
   deletedAt?: number
 }
 
+export interface NoteRecord extends NoteContent {
+  id: string
+  updatedAt?: number
+}
+
+function finite(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+/**
+ * 清洗本地存储中的速记数据：非数组、缺字段、重复 id 或非法字段的记录会被丢弃或纠正，
+ * 避免旧版本 / 手工修改 / 同步异常的数据导致应用挂载时崩溃。
+ */
+export function sanitizeNotes(input: unknown): NoteRecord[] {
+  if (!Array.isArray(input)) return []
+  const out: NoteRecord[] = []
+  const seen = new Set<string>()
+  for (const raw of input) {
+    if (!raw || typeof raw !== 'object') continue
+    const n = raw as Record<string, unknown>
+    if (typeof n.id !== 'string' || !n.id) continue
+    if (typeof n.text !== 'string' || !n.text.trim()) continue
+    if (seen.has(n.id)) continue
+    const ts = finite(n.ts)
+    if (ts === null) continue
+    seen.add(n.id)
+    const updatedAt = finite(n.updatedAt)
+    const deletedAt = finite(n.deletedAt)
+    out.push({
+      id: n.id,
+      text: n.text,
+      ts,
+      pinned: n.pinned === true ? true : undefined,
+      updatedAt: updatedAt !== null && updatedAt >= 0 ? updatedAt : undefined,
+      deletedAt: deletedAt !== null && deletedAt >= 0 ? deletedAt : undefined,
+    })
+  }
+  return out
+}
+
 const TAG_RE = /#([\p{L}\p{N}_-]+)/gu
 
 /** 提取 #标签（支持中英文、数字、下划线、连字符），去重并保持出现顺序 */

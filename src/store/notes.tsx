@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from 'react'
 import { nanoid } from '../lib/nanoid'
+import { sanitizeNotes } from '../lib/notes'
 import { useLocalStorage } from '../hooks/useLocalStorage'
 
 export interface Note {
@@ -41,7 +42,9 @@ interface NotesState {
 const Ctx = createContext<NotesState | null>(null)
 
 export function NotesProvider({ children }: { children: ReactNode }) {
-  const [allNotes, setAllNotes, , storageError] = useLocalStorage<Note[]>('aether.notes', [])
+  const [rawNotes, setAllNotes, , storageError] = useLocalStorage<Note[]>('aether.notes', [])
+  // 本地数据可能来自旧版本 / 手工修改 / 异常同步：渲染前先清洗，避免崩溃
+  const allNotes = useMemo(() => sanitizeNotes(rawNotes) as Note[], [rawNotes])
   const notes = useMemo(() => allNotes.filter((n) => !n.deletedAt), [allNotes])
   const trash = useMemo(
     () =>
@@ -74,43 +77,43 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     const trimmed = text.trim()
     if (!trimmed) return
     setAllNotes((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, text: trimmed, updatedAt: Date.now() } : n)),
+      sanitizeNotes(prev).map((n) => (n.id === id ? { ...n, text: trimmed, updatedAt: Date.now() } : n)),
     )
   }, [setAllNotes])
 
   // 软删除：移入回收站，可恢复
   const removeNote = useCallback((id: string) => {
     setAllNotes((prev) =>
-      prev.map((n) => (n.id === id && !n.deletedAt ? { ...n, deletedAt: Date.now() } : n)),
+      sanitizeNotes(prev).map((n) => (n.id === id && !n.deletedAt ? { ...n, deletedAt: Date.now() } : n)),
     )
   }, [setAllNotes])
 
   const restoreNote = useCallback((id: string) => {
     setAllNotes((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, deletedAt: undefined } : n)),
+      sanitizeNotes(prev).map((n) => (n.id === id ? { ...n, deletedAt: undefined } : n)),
     )
   }, [setAllNotes])
 
   const deleteNoteForever = useCallback((id: string) => {
-    setAllNotes((prev) => prev.filter((n) => n.id !== id))
+    setAllNotes((prev) => sanitizeNotes(prev).filter((n) => n.id !== id))
   }, [setAllNotes])
 
   const emptyTrash = useCallback(() => {
-    setAllNotes((prev) => prev.filter((n) => !n.deletedAt))
+    setAllNotes((prev) => sanitizeNotes(prev).filter((n) => !n.deletedAt))
   }, [setAllNotes])
 
   // 清空 = 把当前所有未删除记录移入回收站（仍可恢复）
   const clearNotes = useCallback(() => {
     const now = Date.now()
     setAllNotes((prev) =>
-      prev.some((n) => !n.deletedAt)
-        ? prev.map((n) => (n.deletedAt ? n : { ...n, deletedAt: now }))
-        : prev,
+      sanitizeNotes(prev).some((n) => !n.deletedAt)
+        ? sanitizeNotes(prev).map((n) => (n.deletedAt ? n : { ...n, deletedAt: now }))
+        : sanitizeNotes(prev),
     )
   }, [setAllNotes])
 
   const togglePin = useCallback((id: string) => {
-    setAllNotes((prev) => prev.map((n) => (n.id === id ? { ...n, pinned: !n.pinned } : n)))
+    setAllNotes((prev) => sanitizeNotes(prev).map((n) => (n.id === id ? { ...n, pinned: !n.pinned } : n)))
   }, [setAllNotes])
 
   const value: NotesState = {

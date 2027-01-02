@@ -688,6 +688,14 @@ const DICT: Dict = {
   'data.importError': ['导入失败：文件格式不正确', 'Import failed: invalid backup file'],
   'data.importQuota': ['导入失败：存储空间不足，已恢复原来的数据', 'Import failed: storage quota exceeded; original data restored'],
   'data.importConfirm': ['导入会覆盖当前所有本地数据，确定继续吗？', 'Importing replaces all current local data. Continue?'],
+
+  // ─── ErrorBoundary ───
+  'error.title': ['页面渲染出错了', 'Something went wrong while rendering'],
+  'error.section': ['模块加载失败', 'Module failed to render'],
+  'error.desc': ['可能是本地数据异常导致的。可以先重试；若仍失败，可重新加载页面或重置布局（不会删除速记、任务等数据）。', 'This may be caused by invalid local data. Try again first; if it persists, reload the page or reset the layout (your notes, tasks and other data are kept).'],
+  'error.retry': ['重试', 'Try again'],
+  'error.reload': ['重新加载', 'Reload'],
+  'error.resetLayout': ['重置布局', 'Reset layout'],
   'theme.title': ['主题分享', 'Theme share'],
   'theme.hint': ['把当前配色、密度、背景与画质打包成链接；发给朋友打开即可套用（不包含笔记等隐私数据）。', 'Bundle current accent, density, background and quality into a link; opening it applies the theme (no personal data included).'],
   'theme.copy': ['复制主题链接', 'Copy theme link'],

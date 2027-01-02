@@ -18,8 +18,19 @@ export function WorldClocks({ hour24, lang }: { hour24: boolean; lang: string })
   const [zones, setZones] = useLocalStorage<string[]>('aether.chronos.zones', DEFAULT_ZONES)
   const [zoneToAdd, setZoneToAdd] = useState('')
   const allZones = useMemo(() => getTimeZones(), [])
-  const available = useMemo(() => allZones.filter((z) => !zones.includes(z)), [allZones, zones])
-  const safeZones = Array.isArray(zones) ? zones.filter((z) => typeof z === 'string') : []
+  // 本地数据可能非数组 / 含非法条目 / 重复：统一清洗后再使用和写入
+  const safeZones = useMemo(() => {
+    if (!Array.isArray(zones)) return [] as string[]
+    const seen = new Set<string>()
+    const out: string[] = []
+    for (const z of zones) {
+      if (typeof z !== 'string' || !z || seen.has(z)) continue
+      seen.add(z)
+      out.push(z)
+    }
+    return out
+  }, [zones])
+  const available = useMemo(() => allZones.filter((z) => !safeZones.includes(z)), [allZones, safeZones])
 
   const addZone = () => {
     if (!zoneToAdd || safeZones.includes(zoneToAdd)) return

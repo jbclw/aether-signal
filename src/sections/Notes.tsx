@@ -84,7 +84,9 @@ export default function Notes() {
     clearNotes,
     togglePin,
   } = useNotes()
-  const [draft, setDraft, resetDraft] = useLocalStorage<string>('aether.notes.draft', '')
+  const [rawDraft, setDraft, resetDraft] = useLocalStorage<string>('aether.notes.draft', '')
+  // 旧数据 / 手工修改可能让草稿不是字符串：统一转成字符串，避免 textarea 崩溃
+  const draft = typeof rawDraft === 'string' ? rawDraft : ''
   const [query, setQuery] = useState('')
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const [preview, setPreview] = useState(false)

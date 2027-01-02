@@ -26,5 +26,7 @@ describe('shell configuration helpers', () => {
       expect(ids.has(m.id)).toBe(true)
     }
     expect(RESET_MODULES.find((m) => m.id === 'music')?.clearMusicDb).toBe(true)
+    expect(RESET_MODULES.find((m) => m.id === 'focus')?.keys).toContain('aether.focus.session.v1')
+    expect(RESET_MODULES.find((m) => m.id === 'chronos')?.keys).toContain('aether.chronos.countdown.v1')
   })
 })
